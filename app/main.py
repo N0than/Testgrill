@@ -25,6 +25,45 @@ AUTH_OBLIGATOIRE = os.environ.get("AUTH_OBLIGATOIRE", "0") == "1"
 
 app = FastAPI(title="Bilans parrainage TV")
 
+PREFIXES_HEBERGEUR = ("/api/index.py", "/api/index", "/index.py", "/api/main", "/api")
+
+
+class CorrectionChemin:
+    """Remet en place le chemin demandé quand l'hébergeur (Vercel) passe par une fonction intermédiaire.
+
+    Fonctionne quel que soit le fichier par lequel l'application est démarrée.
+    « ?__debug=1 » affiche ce qui a été reçu.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            from urllib.parse import parse_qsl, urlencode
+            recu = {"path": scope.get("path"), "root_path": scope.get("root_path"),
+                    "query_string": scope.get("query_string", b"").decode()}
+            params = parse_qsl(recu["query_string"], keep_blank_values=True)
+            chemin = next((v for k, v in params if k == "__chemin"), None)
+            if chemin is None:
+                chemin = scope.get("path") or "/"
+                for prefixe in PREFIXES_HEBERGEUR:
+                    if chemin == prefixe or chemin.startswith(prefixe + "/"):
+                        chemin = chemin[len(prefixe):] or "/"
+                        break
+            chemin = "/" + chemin.lstrip("/")
+            reste = [(k, v) for k, v in params if k not in ("__chemin", "__debug")]
+            if scope["type"] == "http" and any(k == "__debug" for k, _ in params):
+                corps = json.dumps({"recu": recu, "chemin_retenu": chemin}).encode()
+                await send({"type": "http.response.start", "status": 200,
+                            "headers": [(b"content-type", b"application/json")]})
+                await send({"type": "http.response.body", "body": corps})
+                return
+            scope = {**scope, "path": chemin, "raw_path": chemin.encode(), "root_path": "",
+                     "query_string": urlencode(reste).encode()}
+        await self.app(scope, receive, send)
+
+
 MOT_DE_PASSE = os.environ.get("APP_MOT_DE_PASSE")
 UTILISATEUR_APP = os.environ.get("APP_UTILISATEUR", "regie")
 
@@ -74,6 +113,9 @@ def _date(v):
 
 tpl.env.filters.update(nb=_nb, pct=_pct, date=_date, svg=lambda s: Markup(s))
 tpl.env.globals.update(REGIE=REGIE, charts=charts)
+
+
+app.add_middleware(CorrectionChemin)
 
 
 @app.on_event("startup")
