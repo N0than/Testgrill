@@ -22,14 +22,14 @@ def _f(nom):
 def test_parcours_complet(client):
     r = client.post("/campagnes", data={"nom": "APRIL MOTO 2026", "annonceur": "APRIL", "annee": 2026, "seuil": 5},
                     files={"propale": ("propale.xlsx", _f("propale_april_moto.xlsx"))})
-    assert r.status_code == 200 and "Déposez un bilan" in r.text
+    assert r.status_code == 200 and "Importez un bilan" in r.text
     r = client.post("/campagnes/1/bilans", files={"fichier": ("bilan.xlsx", _f("bilan_april_moto.xlsx"))})
     # Cibles rapprochées automatiquement, y compris « FRDA <50 » -> « Femmes RDA 15-49 »
     assert "Correspondance des cibles" not in r.text and "ignorées" not in r.text
     r = client.post("/campagnes/1/correspondance", data={
         "cible::Hommes 25-49": "Hommes 25-49c", "cible::Hommes 35-59": "Hommes 35-59",
         "cible::Ensemble 25-49": "Ensemble 25-49", "cible::FRDA <50": "Femmes RDA 15-49"})
-    assert "Objectif global" in r.text and "Diagnostic des écarts" in r.text and "SPORT 6" in r.text
+    assert "Synthèse" in r.text and "Diagnostic des écarts" in r.text and "SPORT 6" in r.text
     client.post("/referentiels", data={"univers::Hommes 35-59": "8500"})
     r = client.get("/campagnes/1")
     assert "22 7" in r.text or "21 3" in r.text  # contacts calculés (milliers)
@@ -87,7 +87,7 @@ def test_import_rapide(client):
                                              "bilan": ("b.xlsx", _f("bilan_april_moto.xlsx"))})
     assert r.status_code == 200
     assert "APRIL MOTO 2026" in r.text and "APRIL ASSURANCES" in r.text
-    assert "Objectif global" in r.text and "Correspondance des cibles" not in r.text  # tout est reconnu
+    assert "Synthèse" in r.text and "Correspondance des cibles" not in r.text  # tout est reconnu
     assert "Femmes RDA 15-49" in r.text
     # Un second dépôt pour la même campagne s'ajoute à l'historique
     client.post("/import-rapide", files={"propale": ("p.xlsx", _f("propale_april_moto.xlsx")),
@@ -113,6 +113,6 @@ def test_cible_absente_ignoree(client, tmp_path):
     r = client.post("/import-rapide", files={"propale": ("p.xlsx", _f("propale_april_moto.xlsx")),
                                              "bilan": ("b.xlsx", open(p, "rb"))})
     assert r.status_code == 200
-    assert "Objectif global" in r.text and "Correspondance des cibles" not in r.text
+    assert "Synthèse" in r.text and "Correspondance des cibles" not in r.text
     assert "ignorées : FRDA &lt;50" in r.text
     assert "Hommes 35-59" in r.text

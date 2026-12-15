@@ -1,7 +1,5 @@
-{% extends "base.html" %}{% import "_depot.html" as depot %}{% block titre %}Tableau de bord{% endblock %}
-{% block barre %}<h1>Tableau de bord</h1><div class="actions"><a class="bouton" href="#nouvelle-analyse">⊕ Nouvelle analyse</a></div>{% endblock %}
-{% block contenu %}
-<section class="objectif" id="nouvelle-analyse"><h2>Nouvelle analyse</h2>
+{% extends "base.html" %}{% import "_depot.html" as depot %}{% block contenu %}
+<h1>Nouveau bilan</h1>
 <form method="post" action="/import-rapide" enctype="multipart/form-data">
   <div class="depots">
     {{ depot.zone("propale", "1. Proposition commerciale", "Les GRP vendus par semaine et par cible") }}
@@ -9,8 +7,8 @@
   </div>
   <div class="envoi"><span class="meta">L'analyse se lance dès que les deux fichiers sont déposés. La campagne, l'annonceur et les cibles sont reconnus automatiquement ; un nouveau bilan d'une campagne existante s'ajoute à son historique.</span>
   <span class="chargement">Analyse en cours…</span></div>
-</form></section>
-<h2 id="campagnes">Tous les bilans</h2>
+</form>
+<h1 style="margin-top:28px">Campagnes</h1>
 {% set risque = campagnes|selectattr("resume.alerte")|list %}
 {% if risque %}<div class="bandeau alerte"><strong>{{ risque|length }} campagne(s) à risque :</strong> la projection de fin de campagne est en dessous du vendu au-delà du seuil sur au moins une cible.</div>{% endif %}
 <div class="carte"><table>

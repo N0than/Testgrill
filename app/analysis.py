@@ -6,8 +6,7 @@ import re
 import statistics
 from datetime import date, timedelta
 
-FENETRE_TAUX = 8
-COULEURS = ["#2563EB", "#10B981", "#8B5CF6", "#F59E0B", "#EC4899", "#06B6D4"]  # une couleur par cible  # semaines consolidées utilisées pour le taux de livraison
+FENETRE_TAUX = 8  # semaines consolidées utilisées pour le taux de livraison
 
 
 def iso_key(annee: int, semaine: int) -> str:
@@ -82,9 +81,7 @@ def analyser(propale: dict, bilan: dict, correspondance: dict, univers: dict,
     progs_plan = {emission_programme(e) for e in emissions}
 
     resultats = []
-    ordre = sorted(correspondance.items(),
-                   key=lambda pc: bilan["cibles"].index(pc[1]) if pc[1] in bilan["cibles"] else 99)
-    for n_cible, (cp, cb) in enumerate(ordre):
+    for cp, cb in correspondance.items():
         if cb not in bilan["cibles"]:
             continue
         vendu = vendu_par_semaine(propale, cp, annee_debut if annee is None else annee, sem_debut)
@@ -147,7 +144,7 @@ def analyser(propale: dict, bilan: dict, correspondance: dict, univers: dict,
         ecart_date = realise / vendu_a_date - 1 if vendu_a_date else 0.0
 
         resultats.append({
-            "cible_propale": cp, "cible": cb, "lignes": lignes, "couleur": COULEURS[n_cible % len(COULEURS)],
+            "cible_propale": cp, "cible": cb, "lignes": lignes,
             "vendu_total": vendu_total, "vendu_a_date": vendu_a_date, "realise": realise,
             "ecart_a_date": ecart_date, "restant": restant, "taux": taux,
             "projection": projection, "projection_bas": proj_bas, "projection_haut": proj_haut,

@@ -1,19 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block titre %}Bilan Sponso{% endblock %} · {{ REGIE }}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>{% block titre %}Bilans parrainage{% endblock %} · {{ REGIE }}</title>
 <link rel="stylesheet" href="/static/style.css"></head><body>
-<aside class="menu">
-  <a class="marque" href="/"><span class="logo">B</span><span><strong>Bilan Sponso</strong><small>Automatisation des bilans</small></span></a>
-  <div class="rubrique">Navigation</div>
-  {% set p = request.url.path %}
-  <a class="lien {{ 'actif' if p == '/' }}" href="/"><span>▦</span>Tableau de bord</a>
-  <a class="lien" href="/#nouvelle-analyse"><span>⊕</span>Nouvelle analyse</a>
-  <a class="lien {{ 'actif' if p.startswith('/campagnes') }}" href="/#campagnes"><span>▤</span>Tous les bilans</a>
-  <a class="lien {{ 'actif' if p.startswith('/referentiels') }}" href="/referentiels"><span>◎</span>Cibles et univers</a>
-  {% block menu_bilan %}{% endblock %}
-  <div class="pied-menu"><span class="avatar">{{ (REGIE or "R")[:1] }}</span><span>{{ REGIE }}</span></div>
-</aside>
-<div class="page">
-  <header class="barre">{% block barre %}<h1>{{ self.titre() }}</h1>{% endblock %}</header>
-  <main>{% block contenu %}{% endblock %}</main>
-</div></body></html>
+<header class="top"><span class="titre">Bilans parrainage TV · {{ REGIE }}</span><a href="/">Campagnes</a><a href="/referentiels">Cibles et univers</a></header>
+<main>{% block contenu %}{% endblock %}</main></body></html>
