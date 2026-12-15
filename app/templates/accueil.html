@@ -1,5 +1,17 @@
-{% extends "base.html" %}{% import "_depot.html" as depot %}{% block contenu %}
-<h1>Nouveau bilan</h1>
+{% extends "base.html" %}{% import "_depot.html" as depot %}{% block titre %}Tableau de bord{% endblock %}
+{% block fil %}<a href="/">Tableau de bord</a><span>›</span><b>Vue d'ensemble</b>{% endblock %}
+{% block contenu %}
+{% set risque = campagnes|selectattr("resume.alerte")|list %}
+{% set ok = campagnes|selectattr("resume.cibles")|rejectattr("resume.alerte")|list %}
+<div class="entete"><div><h1>Bonjour</h1><p>Voici où en sont vos campagnes de parrainage.</p></div>
+  <div class="actions"><a class="bouton" href="#nouvelle-analyse">＋ Nouvelle analyse</a></div></div>
+<div class="kpis">
+  <div class="kpi"><div class="haut"><div><div class="l">Campagnes</div><div class="v">{{ campagnes|length }}</div></div></div><div class="bas"><span>suivies</span></div></div>
+  <div class="kpi"><div class="haut"><div><div class="l">Dans l'objectif</div><div class="v">{{ ok|length }}</div></div></div><div class="bas"><span class="hausse">projection ≥ objectif − seuil</span></div></div>
+  <div class="kpi"><div class="haut"><div><div class="l">À risque</div><div class="v">{{ risque|length }}</div></div></div><div class="bas"><span class="{{ 'baisse' if risque else '' }}">à surveiller</span></div></div>
+  <div class="kpi"><div class="haut"><div><div class="l">Bilans importés</div><div class="v">{{ campagnes|selectattr("date_bilan")|list|length }}</div></div></div><div class="bas"><span>dernier bilan par campagne</span></div></div>
+</div>
+<div class="bloc" id="nouvelle-analyse"><div class="titre"><h2>Nouvelle analyse</h2><span class="droite meta">glissez les deux fichiers Excel</span></div>
 <form method="post" action="/import-rapide" enctype="multipart/form-data">
   <div class="depots">
     {{ depot.zone("propale", "1. Proposition commerciale", "Les GRP vendus par semaine et par cible") }}
@@ -7,19 +19,16 @@
   </div>
   <div class="envoi"><span class="meta">L'analyse se lance dès que les deux fichiers sont déposés. La campagne, l'annonceur et les cibles sont reconnus automatiquement ; un nouveau bilan d'une campagne existante s'ajoute à son historique.</span>
   <span class="chargement">Analyse en cours…</span></div>
-</form>
-<h1 style="margin-top:28px">Campagnes</h1>
-{% set risque = campagnes|selectattr("resume.alerte")|list %}
-{% if risque %}<div class="bandeau alerte"><strong>{{ risque|length }} campagne(s) à risque :</strong> la projection de fin de campagne est en dessous du vendu au-delà du seuil sur au moins une cible.</div>{% endif %}
-<div class="carte"><table>
+</form></div>
+<div class="bloc" id="campagnes"><div class="titre"><h2>Campagnes</h2></div><div class="corps"><table>
 <tr><th>Campagne</th><th>Annonceur</th><th>Dernier bilan</th><th>Projection vs vendu (cible la plus faible)</th><th>Statut</th></tr>
 {% for c in campagnes %}{% set cs = c.resume.cibles or [] %}{% set pire = cs|sort(attribute="ecart_projection")|first %}
-<tr><td><a href="/campagnes/{{ c.id }}">{{ c.nom }}</a></td><td>{{ c.annonceur }}</td>
+<tr><td><a href="/campagnes/{{ c.id }}"><b>{{ c.nom }}</b></a></td><td>{{ c.annonceur }}</td>
 <td>{{ c.date_bilan|date }}</td>
 <td class="num">{% if pire %}<span class="{{ 'neg' if pire.alerte else '' }}">{{ pire.ecart_projection|pct }}</span> <span class="meta">({{ pire.cible }})</span>{% else %}—{% endif %}</td>
-<td>{% if not c.resume %}<span class="badge neutre">À compléter</span>{% elif c.resume.alerte %}<span class="badge alerte">À risque</span>{% else %}<span class="badge ok">Dans l'objectif</span>{% endif %}</td></tr>
+<td>{% if not c.resume %}<span class="badge encours">À compléter</span>{% elif c.resume.alerte %}<span class="badge alerte">À risque</span>{% else %}<span class="badge ok">Dans l'objectif</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="meta">Aucune campagne pour l'instant.</td></tr>{% endfor %}
-</table></div>
+</table></div></div>
 <details><summary>Créer une campagne manuellement</summary>
 <form class="carte ligne" method="post" action="/campagnes" enctype="multipart/form-data">
 <div><label>Nom de la campagne</label><input name="nom" required placeholder="APRIL MOTO 2026"></div>

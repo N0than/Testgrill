@@ -1,25 +1,17 @@
-{% extends "base.html" %}{% import "_depot.html" as depot %}{% block titre %}{{ camp.nom }}{% endblock %}{% block contenu %}
-<h1>{{ camp.nom }}</h1>
-<div class="meta">{{ camp.annonceur }}{% if analyse %} · {{ analyse.periode }} · dernière semaine {{ analyse.derniere_semaine }}
-· diffusions relevées jusqu'au {{ analyse.date_insertions|date }} · audiences consolidées jusqu'au {{ analyse.date_consolidation|date }}{% endif %}</div>
-
-<div class="carte ligne" style="margin-top:16px">
-  {% if camp.bilans %}<form method="get" class="inline"><label>Bilan affiché</label>
-    <select name="bilan" onchange="this.form.submit()">{% for b in camp.bilans|reverse %}
-      <option value="{{ b.id }}" {% if bilan_courant and b.id == bilan_courant.id %}selected{% endif %}>au {{ b.date_insertions|date }} · {{ b.fichier }}</option>{% endfor %}
-    </select></form>{% endif %}
-  {% if analyse %}<a class="bouton" style="margin-left:auto" href="/bilans/{{ bilan_courant.id }}/pdf">Exporter le PDF client</a>{% endif %}
+{% extends "base.html" %}{% import "_depot.html" as depot %}{% block titre %}{{ camp.nom }}{% endblock %}
+{% block fil %}<a href="/">Tableau de bord</a><span>›</span><b>{{ camp.nom }}</b>{% endblock %}
+{% block contenu %}
+<div class="entete">
+  <div><h1>{{ camp.nom }}</h1><p>{{ camp.annonceur or "Annonceur non renseigné" }}{% if analyse %} · {{ analyse.periode }} · audiences consolidées au {{ analyse.date_consolidation|date }}{% endif %}</p></div>
+  <div class="actions">
+    {% if camp.bilans %}<form method="get" class="inline"><select name="bilan" onchange="this.form.submit()" title="Bilan affiché">{% for b in camp.bilans|reverse %}
+      <option value="{{ b.id }}" {% if bilan_courant and b.id == bilan_courant.id %}selected{% endif %}>Bilan au {{ b.date_insertions|date }}</option>{% endfor %}</select></form>{% endif %}
+    <a class="bouton sec" href="#depots">⟳ Mettre à jour</a>
+    {% if analyse %}<a class="bouton" href="/bilans/{{ bilan_courant.id }}/pdf">⤓ Télécharger le PDF</a>{% endif %}
+  </div>
 </div>
-
-<div class="depots compact">
-  <form method="post" action="/campagnes/{{ camp.id }}/propale" enctype="multipart/form-data">
-    {{ depot.zone("fichier", ("Remplacer" if camp.propale else "Déposer") ~ " la proposition commerciale", camp.propale.fichier if camp.propale else "GRP vendus") }}</form>
-  <form method="post" action="/campagnes/{{ camp.id }}/bilans" enctype="multipart/form-data">
-    {{ depot.zone("fichier", "Déposer un nouveau bilan", "Bilan intermédiaire ou final") }}</form>
-</div>
-{% if not camp.propale %}<div class="bandeau info">Importez la proposition commerciale pour commencer.</div>
-{% elif not camp.bilans %}<div class="bandeau info">Proposition importée ({{ camp.propale.fichier }}, émissions : {{ camp.propale.donnees.emissions|join(", ") }}). Importez un bilan pour lancer l'analyse.</div>{% endif %}
-
+{% if not camp.propale %}<div class="bandeau info">Déposez la proposition commerciale pour commencer.</div>
+{% elif not camp.bilans %}<div class="bandeau info">Proposition importée ({{ camp.propale.fichier }}, émissions : {{ camp.propale.donnees.emissions|join(", ") }}). Déposez un bilan pour lancer l'analyse.</div>{% endif %}
 {% if a_rapprocher %}
 <form class="carte" method="post" action="/campagnes/{{ camp.id }}/correspondance">
   <h2 style="margin-top:0">Correspondance des cibles</h2>
@@ -30,44 +22,65 @@
   </table><p><button>Enregistrer</button></p></form>
 {% endif %}
 
-{% if analyse %}
-{% if analyse.alerte %}<div class="bandeau alerte"><strong>Campagne à risque.</strong> La projection de fin de campagne est inférieure au vendu de plus de {{ analyse.seuil|pct(false) }} sur :
+
+{% if analyse %}{% set p0 = analyse.cibles[0] %}{% set passees = p0.lignes|selectattr("passe")|list %}
+{% if analyse.alerte %}<div class="bandeau alerte"><strong>Campagne à risque.</strong> Projection inférieure à l'objectif de plus de {{ analyse.seuil|pct(false) }} sur :
   {{ analyse.cibles|selectattr("alerte")|map(attribute="cible")|join(", ") }}.</div>{% endif %}
 
-<h2>Synthèse</h2>
-<div class="carte"><table>
-<tr><th>Cible</th><th>Vendu total</th><th>Vendu à date</th><th>Réalisé</th><th>Écart à date</th><th>Projection fin</th><th>Fourchette</th><th>Écart projeté</th><th>Couv. 1+</th><th>Contacts réalisés (k)</th></tr>
-{% for c in analyse.cibles %}<tr class="num"><td>{{ c.cible }}</td><td>{{ c.vendu_total|nb }}</td><td>{{ c.vendu_a_date|nb }}</td><td>{{ c.realise|nb }}</td>
-<td class="{{ 'neg' if c.ecart_a_date < -analyse.seuil else 'pos' if c.ecart_a_date >= 0 else '' }}">{{ c.ecart_a_date|pct }}</td>
-<td><strong>{{ c.projection|nb }}</strong></td><td>{{ c.projection_bas|nb }} – {{ c.projection_haut|nb }}</td>
-<td class="{{ 'neg' if c.alerte else 'pos' if c.ecart_projection >= 0 else '' }}">{{ c.ecart_projection|pct }}</td>
-<td>{{ c.couv|nb }} %</td><td>{{ c.contacts_realises|nb(0) }}</td></tr>{% endfor %}
+<div class="kpis">
+  <div class="kpi"><div class="haut"><div><div class="l">GRP réalisés</div><div class="v">{{ p0.realise|nb }}</div></div>{{ charts.mini_barres(passees|map(attribute="realise")|list)|svg }}</div>
+    <div class="bas"><span>{{ p0.cible_propale }}</span><span><span class="{{ 'hausse' if p0.ecart_a_date >= 0 else 'baisse' }}">{{ '↑' if p0.ecart_a_date >= 0 else '↓' }} {{ p0.ecart_a_date|pct }}</span> vs objectif</span></div></div>
+  <div class="kpi"><div class="haut"><div><div class="l">Projection fin</div><div class="v">{{ p0.projection|nb }}</div></div>{{ charts.mini_barres(passees|map(attribute="cum_realise")|list)|svg }}</div>
+    <div class="bas"><span>objectif {{ p0.vendu_total|nb }}</span><span class="{{ 'baisse' if p0.alerte else 'hausse' }}">{{ '↓' if p0.ecart_projection < 0 else '↑' }} {{ p0.ecart_projection|pct }}</span></div></div>
+  <div class="kpi"><div class="haut"><div><div class="l">Couverture 1+</div><div class="v">{{ p0.couv|nb }} %</div></div>{{ charts.mini_barres(passees|map(attribute="couv")|list)|svg }}</div>
+    <div class="bas"><span>répétition {{ p0.rep|nb }}</span><span>≈ {{ p0.couv_projection|nb }} % en fin</span></div></div>
+  <div class="kpi"><div class="haut"><div><div class="l">Diffusions</div><div class="v">{{ passees|sum(attribute="nb")|int }}</div></div>{{ charts.mini_barres(passees|map(attribute="nb")|list)|svg }}</div>
+    <div class="bas"><span>{{ passees|length }} / {{ p0.lignes|length }} semaines</span><span>au {{ analyse.date_insertions|date }}</span></div></div>
+</div>
+
+<div class="grille2">
+  <div class="bloc"><div class="titre"><h2>Montée en charge GRP</h2>
+      <div class="droite onglets" data-onglets>{% for c in analyse.cibles %}<button type="button" class="{{ 'actif' if loop.first }}" data-cible="{{ loop.index0 }}">{{ c.cible_propale }}</button>{% endfor %}</div></div>
+    <div class="corps">
+    {% for c in analyse.cibles %}<div data-panneau="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>
+      <div class="ligne" style="justify-content:space-between;align-items:center">
+        <div><div class="petit">GRP réalisés · {{ c.cible }}</div><div class="gros">{{ c.realise|nb }} <span class="petit">/ {{ c.vendu_a_date|nb }} à date</span></div></div>
+        <div class="legende"><span style="--c:#111">Réalisé</span><span style="--c:#C9C9C9">Objectif</span><span style="--c:#9A9A9A">Provisoire (estompé)</span></div>
+      </div>
+      {{ charts.barres_mono(c)|svg }}
+    </div>{% endfor %}
+    </div></div>
+  <div>
+    {% set d0 = p0.diagnostic %}
+    <div class="bloc"><div class="titre"><h2>Diffusions par position</h2></div><div class="corps anneau">
+      {% set parts = [] %}{% for k, v in d0.par_type|dictsort %}{% set _ = parts.append((k, v.n)) %}{% endfor %}
+      {{ charts.anneau(parts, parts|sum(attribute=1)|string, "diffusions", 140)|svg }}
+      <table>{% set teintes = ["#111111", "#555555", "#8F8F8F", "#BDBDBD", "#DCDCDC"] %}{% set tot = parts|sum(attribute=1) or 1 %}
+      {% for k, n in parts %}<tr><td><span class="puce" style="background:{{ teintes[loop.index0 % 5] }}"></span>{{ k|title }}</td><td class="num"><b>{{ n }}</b></td><td class="num meta">{{ (n / tot * 100)|round(1) }} %</td></tr>{% endfor %}</table>
+    </div></div>
+    <div class="bloc"><div class="titre"><h2>Atteinte de l'objectif à date</h2></div><div class="corps jauges">
+      {% for c in analyse.cibles %}{% set t = (c.realise / c.vendu_a_date * 100) if c.vendu_a_date else 0 %}
+      <div class="r"><span>{{ c.cible_propale }}</span><div class="piste"><div class="rempl" style="width:{{ [t, 100]|min }}%;background:{{ ['#111','#444','#777','#A3A3A3','#C4C4C4'][loop.index0 % 5] }}"></div></div><b>{{ t|round(0)|int }} %</b></div>{% endfor %}
+    </div></div>
+  </div>
+</div>
+
+<div class="bloc"><div class="titre"><h2>Détail par cible</h2><span class="droite meta">Projection = réalisé + objectif restant × taux de livraison des 8 dernières semaines consolidées</span></div><div class="corps">
+<table>
+<tr><th>Cible</th><th>Objectif total</th><th>Objectif à date</th><th>Réalisé</th><th>Écart à date</th><th>Projection fin</th><th>Fourchette</th><th>Couv. 1+</th><th>Contacts (k)</th><th style="text-align:center">Statut</th></tr>
+{% for c in analyse.cibles %}<tr class="num"><td><b>{{ c.cible }}</b></td><td>{{ c.vendu_total|nb }}</td><td>{{ c.vendu_a_date|nb }}</td><td><b>{{ c.realise|nb }}</b></td>
+<td class="{{ 'neg' if c.ecart_a_date < 0 else 'pos' }}">{{ c.ecart_a_date|pct }}</td><td>{{ c.projection|nb }} <span class="meta">({{ c.ecart_projection|pct }})</span></td>
+<td class="meta">{{ c.projection_bas|nb }} – {{ c.projection_haut|nb }}</td><td>{{ c.couv|nb }} %</td><td>{% if c.univers %}{{ c.contacts_realises|nb(0) }}{% else %}<a class="meta" href="/referentiels">à renseigner</a>{% endif %}</td>
+<td style="text-align:center">{% if c.alerte %}<span class="badge alerte">À risque</span>{% elif c.ecart_a_date >= 0 %}<span class="badge ok">Atteint</span>{% else %}<span class="badge encours">En cours</span>{% endif %}</td></tr>{% endfor %}
 </table>
 {% if analyse.cibles_ignorees %}<p class="meta">Cibles vendues absentes de ce bilan, ignorées : {{ analyse.cibles_ignorees|join(", ") }}.</p>{% endif %}
-{% if analyse.cibles_non_rapprochees %}<p class="meta">Cibles du bilan sans équivalent vendu : {{ analyse.cibles_non_rapprochees|join(", ") }}.</p>{% endif %}
-<p class="meta">Projection = réalisé + GRP vendus restants × taux de livraison des {{ 8 }} dernières semaines consolidées (diffusions au plan uniquement). Semaines provisoires exclues du taux.</p></div>
+{% if analyse.cibles_non_rapprochees %}<p class="meta">Cibles du bilan sans objectif vendu : {{ analyse.cibles_non_rapprochees|join(", ") }}.</p>{% endif %}
+</div></div>
 
-{% for c in analyse.cibles %}
-<h2>{{ c.cible }} {% if c.alerte %}<span class="badge alerte">À risque</span>{% else %}<span class="badge ok">Dans l'objectif</span>{% endif %}</h2>
-<div class="carte">
-  <div class="kpis">
-    <div class="kpi"><div class="l">GRP réalisés / vendus à date</div><div class="v">{{ c.realise|nb }} / {{ c.vendu_a_date|nb }}</div><div class="s {{ 'neg' if c.ecart_a_date < 0 else 'pos' }}">{{ c.ecart_a_date|pct }}</div></div>
-    <div class="kpi"><div class="l">Projection fin de campagne</div><div class="v">{{ c.projection|nb }}</div><div class="s {{ 'neg' if c.alerte else 'pos' if c.ecart_projection >= 0 else '' }}">{{ c.ecart_projection|pct }} vs {{ c.vendu_total|nb }} vendus</div></div>
-    <div class="kpi"><div class="l">Couverture 1+ (projetée)</div><div class="v">{{ c.couv|nb }} %</div><div class="s">≈ {{ c.couv_projection|nb }} % en fin{% if c.objectif_couv %} · objectif {{ c.objectif_couv|nb }} %{% endif %}</div></div>
-    <div class="kpi"><div class="l">Contacts réalisés (milliers)</div><div class="v">{{ c.contacts_realises|nb(0) }}</div><div class="s">{% if c.univers %}vendus {{ c.contacts_vendus|nb(0) }} · projetés {{ c.contacts_projection|nb(0) }}{% else %}<a href="/referentiels">univers à renseigner</a>{% endif %}</div></div>
-  </div>
-  {{ charts.courbe_cumul(c)|svg }}
-  <h3>GRP par semaine</h3><p class="meta">Gris : vendu · bleu : réalisé · hachuré : audience non consolidée</p>
-  {{ charts.barres_semaine(c)|svg }}
-  <details><summary>Tableau par semaine</summary><table>
-    <tr><th>Semaine</th><th>Vendu</th><th>Réalisé</th><th>Écart</th><th>Cumul vendu</th><th>Cumul réalisé</th><th>Couv. cumulée</th><th>Diffusions</th></tr>
-    {% for l in c.lignes if l.passe %}<tr class="num {{ 'prov' if l.provisoire }}"><td>{{ l.iso }}{% if l.provisoire %} (provisoire){% endif %}</td>
-    <td>{{ l.vendu|nb(2) }}</td><td>{{ l.realise|nb(2) }}</td><td class="{{ 'neg' if l.realise < l.vendu else '' }}">{{ (l.realise - l.vendu)|nb(2) }}</td>
-    <td>{{ l.cum_vendu|nb }}</td><td>{{ l.cum_realise|nb }}</td><td>{{ l.couv|nb }}</td><td>{{ l.nb|int }}</td></tr>{% endfor %}
-  </table></details>
-
+<div class="bloc"><div class="titre"><h2>Diagnostic des écarts</h2><span class="badge neutre">Interne · non repris dans le PDF</span></div><div class="corps">
+{% for c in analyse.cibles %}<details {% if loop.first %}open{% endif %}><summary>{{ c.cible }} · {{ c.diagnostic.constats|length }} constat(s)</summary>
   {% set d = c.diagnostic %}
-  <div class="carte interne" style="margin-top:12px"><span class="pastille">Interne : non repris dans le PDF client</span>
+  <div>
     <h3>Diagnostic des écarts</h3>
     <ul class="constats">{% for t in d.constats %}<li>{{ t }}</li>{% else %}<li>Aucune anomalie détectée.</li>{% endfor %}</ul>
     <table style="max-width:560px"><tr><th>Cause de l'écart (GRP)</th><th>Impact</th></tr>
@@ -87,32 +100,44 @@
       <td>{{ s.volume|nb(2) }}</td><td>{{ s.audience|nb(2) }}</td><td class="{{ 'neg' if s.ecart < 0 }}">{{ s.ecart|nb(2) }}</td></tr>{% endfor %}
     </table></details>
   </div>
-</div>
-{% endfor %}
+</details>{% endfor %}
+</div></div>
+{% endif %}
 
-<h2>Commentaire pour le client</h2>
-<form class="carte" method="post" action="/bilans/{{ bilan_courant.id }}/commentaire">
+<div class="bloc" id="depots"><div class="titre"><h2>Mettre à jour les fichiers</h2></div>
+<div class="depots compact" style="padding:0 0 2px">
+  <form method="post" action="/campagnes/{{ camp.id }}/propale" enctype="multipart/form-data">
+    {{ depot.zone("fichier", ("Remplacer" if camp.propale else "Déposer") ~ " la proposition commerciale", camp.propale.fichier if camp.propale else "GRP vendus") }}</form>
+  <form method="post" action="/campagnes/{{ camp.id }}/bilans" enctype="multipart/form-data">
+    {{ depot.zone("fichier", "Déposer un nouveau bilan", "Bilan intermédiaire ou final") }}</form>
+</div></div>
+
+{% if analyse %}<div class="bloc"><div class="titre"><h2>Commentaire pour le client</h2><span class="meta">repris en première page du PDF</span></div><div class="corps">
+<form method="post" action="/bilans/{{ bilan_courant.id }}/commentaire">
   <textarea name="texte" placeholder="Repris tel quel en première page du PDF.">{{ bilan_courant.commentaire }}</textarea>
-  <p><button>Enregistrer le commentaire</button></p></form>
+  <p style="margin-bottom:0"><button>Enregistrer le commentaire</button></p></form></div></div>
 {% endif %}
 
 {% if camp.bilans|length > 0 %}
-<h2>Historique des bilans</h2>
-<div class="carte"><table><tr><th>Bilan au</th><th>Fichier</th><th>Importé par</th>{% set cs = (camp.bilans|last).resume.cibles or [] %}{% for c in cs %}<th>Projection {{ c.cible }}</th>{% endfor %}<th></th></tr>
+<div class="bloc"><div class="titre"><h2>Historique des bilans</h2></div><div class="corps"><table><tr><th>Bilan au</th><th>Fichier</th><th>Importé par</th>{% set cs = (camp.bilans|last).resume.cibles or [] %}{% for c in cs %}<th>Projection {{ c.cible }}</th>{% endfor %}<th></th></tr>
 {% for b in camp.bilans|reverse %}<tr><td><a href="?bilan={{ b.id }}">{{ b.date_insertions|date }}</a></td><td>{{ b.fichier }}</td><td>{{ b.importe_par }}</td>
   {% for c in cs %}{% set x = (b.resume.cibles or [])|selectattr("cible", "equalto", c.cible)|first %}
   <td class="num {{ 'neg' if x and x.alerte }}">{% if x %}{{ x.projection|nb }} ({{ x.ecart_projection|pct }}){% else %}—{% endif %}</td>{% endfor %}
   <td><form class="inline" method="post" action="/bilans/{{ b.id }}/supprimer" onsubmit="return confirm('Supprimer ce bilan ?')"><button class="sec">Supprimer</button></form></td></tr>{% endfor %}
-</table></div>
+</table></div></div>
 {% endif %}
 
-<h2>Paramètres de la campagne</h2>
-<form class="carte" method="post" action="/campagnes/{{ camp.id }}/parametres" enctype="multipart/form-data">
+<div class="bloc"><div class="titre"><h2>Paramètres de la campagne</h2></div><div class="corps">
+<form method="post" action="/campagnes/{{ camp.id }}/parametres" enctype="multipart/form-data">
   <div class="ligne"><div><label>Seuil d'alerte (%)</label><input name="seuil" type="number" step="0.5" value="{{ (camp.seuil * 100)|round(1) }}" style="width:90px"></div>
   <div><label>Logo de l'annonceur (PDF, facultatif)</label><input type="file" name="logo" accept=".png,.jpg,.jpeg,.svg"></div></div>
   {% if analyse %}<h3>Objectifs de couverture promis (facultatif)</h3><table style="max-width:560px"><tr><th>Cible</th><th>Couv. 1+ (%)</th><th>Répétition</th></tr>
   {% for c in analyse.cibles %}<tr><td>{{ c.cible }}</td><td><input name="obj_couv::{{ c.cible }}" value="{{ c.objectif_couv or '' }}" style="width:80px"></td>
   <td><input name="obj_rep::{{ c.cible }}" value="{{ c.objectif_rep or '' }}" style="width:80px"></td></tr>{% endfor %}</table>{% endif %}
-  <p><button>Enregistrer</button></p></form>
+  <p style="margin-bottom:0"><button>Enregistrer</button></p></form></div></div>
 <form method="post" action="/campagnes/{{ camp.id }}/supprimer" onsubmit="return confirm('Supprimer la campagne et tous ses bilans ?')"><button class="danger">Supprimer la campagne</button></form>
-{{ depot.script() }}{% endblock %}
+{{ depot.script() }}
+<script>document.querySelectorAll("[data-onglets] button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-onglets] button").forEach(x => x.classList.toggle("actif", x === b));
+  document.querySelectorAll("[data-panneau]").forEach(p => p.hidden = p.dataset.panneau !== b.dataset.cible);
+}));</script>{% endblock %}

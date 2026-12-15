@@ -81,7 +81,9 @@ def analyser(propale: dict, bilan: dict, correspondance: dict, univers: dict,
     progs_plan = {emission_programme(e) for e in emissions}
 
     resultats = []
-    for cp, cb in correspondance.items():
+    ordre = sorted(correspondance.items(),
+                   key=lambda pc: bilan["cibles"].index(pc[1]) if pc[1] in bilan["cibles"] else 99)
+    for cp, cb in ordre:
         if cb not in bilan["cibles"]:
             continue
         vendu = vendu_par_semaine(propale, cp, annee_debut if annee is None else annee, sem_debut)

@@ -1,4 +1,21 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>{% block titre %}Bilans parrainage{% endblock %} · {{ REGIE }}</title>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titre %}Bilans parrainage{% endblock %} · {{ REGIE }}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css"></head><body>
-<header class="top"><span class="titre">Bilans parrainage TV · {{ REGIE }}</span><a href="/">Campagnes</a><a href="/referentiels">Cibles et univers</a></header>
-<main>{% block contenu %}{% endblock %}</main></body></html>
+<div class="cadre">
+<aside class="menu">
+  <a class="marque" href="/"><span class="logo">B</span><span><strong>Bilans Sponso</strong><small>{{ REGIE }}</small></span></a>
+  {% set p = request.url.path %}
+  <div class="groupe">Menu principal</div>
+  <a class="lien {{ 'actif' if p == '/' }}" href="/"><i>◼</i>Vue d'ensemble</a>
+  <a class="lien" href="/#nouvelle-analyse"><i>＋</i>Nouvelle analyse</a>
+  <a class="lien {{ 'actif' if p.startswith('/campagnes') }}" href="/#campagnes"><i>☰</i>Campagnes</a>
+  <div class="sep"></div>
+  <div class="groupe">Référentiels</div>
+  <a class="lien {{ 'actif' if p.startswith('/referentiels') }}" href="/referentiels"><i>◎</i>Cibles et univers</a>
+  <div class="profil"><span class="avatar">{{ (REGIE or "R")[:1] }}</span><span><strong>{{ REGIE }}</strong><small>Bilans de parrainage TV</small></span></div>
+</aside>
+<div class="page">
+  <div class="fil">{% block fil %}<a href="/">Tableau de bord</a>{% endblock %}</div>
+  <main>{% block contenu %}{% endblock %}</main>
+</div></div></body></html>

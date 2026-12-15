@@ -86,3 +86,76 @@ def barres_semaine(cible: dict, w: int = 720, h: int = 200) -> str:
                        f'S{l["iso"].split("-S")[1]}</text>')
     out.append("</svg>")
     return "".join(out)
+
+
+# ---------------------------------------------------------------- style monochrome
+
+NOIR, GRIS, GRIS_CLAIR = "#111111", "#C9C9C9", "#EDEDED"
+
+
+def mini_barres(valeurs: list[float], w: int = 64, h: int = 36) -> str:
+    """Petites barres verticales (tendance des dernières semaines) ; la dernière est en noir."""
+    v = [x or 0 for x in valeurs][-10:]
+    if not v:
+        return ""
+    m = max(v) or 1
+    bw = w / len(v)
+    out = [f'<svg viewBox="0 0 {w} {h}" width="{w}" height="{h}" xmlns="http://www.w3.org/2000/svg">']
+    for i, x in enumerate(v):
+        hh = max(2, h * x / m)
+        col = NOIR if i == len(v) - 1 else GRIS
+        out.append(f'<rect x="{i * bw + bw * .3:.1f}" y="{h - hh:.1f}" width="{bw * .4:.1f}" height="{hh:.1f}" rx="1" fill="{col}"/>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def barres_mono(cible: dict, w: int = 820, h: int = 300) -> str:
+    """GRP par semaine : réalisé en noir, objectif en gris clair, fond en grille de cases."""
+    L = [l for l in cible["lignes"] if l["passe"] or l["vendu"]]
+    if not L:
+        return ""
+    ml, mr, mt, mb = 40, 8, 10, 26
+    pw, ph = w - ml - mr, h - mt - mb
+    brut = max(max(l["vendu"] for l in L), max((l["realise"] or 0) for l in L)) * 1.1 or 1
+    pas = next(p for p in (0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 10 ** 9) if p * 5 >= brut)
+    ymax = pas * 5
+    y = lambda v: mt + ph * (1 - v / ymax)
+    bw = pw / len(L)
+    out = [f'<svg viewBox="0 0 {w} {h}" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Helvetica, Arial, sans-serif" font-size="10">',
+           '<defs><pattern id="cases" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#F6F6F6"/></pattern></defs>',
+           f'<rect x="{ml}" y="{mt}" width="{pw}" height="{ph}" fill="url(#cases)"/>']
+    for k in range(6):
+        v = pas * k
+        out.append(f'<text x="{ml - 8}" y="{y(v) + 3:.1f}" text-anchor="end" fill="#9A9A9A">{v:g}</text>')
+    for i, l in enumerate(L):
+        x0 = ml + i * bw
+        out.append(f'<rect x="{x0 + bw * .12:.1f}" y="{y(l["vendu"]):.1f}" width="{bw * .76:.1f}" height="{y(0) - y(l["vendu"]):.1f}" fill="{GRIS}" opacity=".55">'
+                   f'<title>{escape(l["iso"])} · objectif {l["vendu"]:.2f}</title></rect>')
+        if l["passe"]:
+            r = l["realise"] or 0
+            op = ".45" if l["provisoire"] else "1"
+            out.append(f'<rect x="{x0 + bw * .22:.1f}" y="{y(r):.1f}" width="{bw * .56:.1f}" height="{y(0) - y(r):.1f}" fill="{NOIR}" opacity="{op}" rx="1">'
+                       f'<title>{escape(l["iso"])} · réalisé {r:.2f} / objectif {l["vendu"]:.2f}{" (provisoire)" if l["provisoire"] else ""}</title></rect>')
+        if i % max(1, len(L) // 12) == 0:
+            out.append(f'<text x="{x0 + bw / 2:.1f}" y="{h - 8}" text-anchor="middle" fill="#9A9A9A">S{int(l["iso"].split("-S")[1])}</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def anneau(parts: list[tuple[str, float]], centre: str, sous: str, d: int = 150) -> str:
+    """Graphique en anneau monochrome (du noir au gris clair)."""
+    import math
+    tot = sum(v for _, v in parts) or 1
+    teintes = ["#111111", "#555555", "#8F8F8F", "#BDBDBD", "#DCDCDC"]
+    r, ep, c = d / 2 - 8, 16, d / 2
+    out = [f'<svg viewBox="0 0 {d} {d}" width="{d}" height="{d}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Helvetica, Arial, sans-serif">']
+    a0 = -math.pi / 2
+    for i, (_, v) in enumerate(parts):
+        a1 = a0 + 2 * math.pi * v / tot - 0.03
+        grand = 1 if a1 - a0 > math.pi else 0
+        x0, y0, x1, y1 = c + r * math.cos(a0), c + r * math.sin(a0), c + r * math.cos(a1), c + r * math.sin(a1)
+        out.append(f'<path d="M{x0:.2f},{y0:.2f} A{r},{r} 0 {grand} 1 {x1:.2f},{y1:.2f}" fill="none" stroke="{teintes[i % 5]}" stroke-width="{ep}"/>')
+        a0 = a1 + 0.03
+    out.append(f'<text x="{c}" y="{c + 2}" text-anchor="middle" font-size="24" font-weight="700" fill="#111">{escape(centre)}</text>'
+               f'<text x="{c}" y="{c + 18}" text-anchor="middle" font-size="10" fill="#8A8A8A">{escape(sous)}</text></svg>')
+    return "".join(out)
