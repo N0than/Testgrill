@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block contenu %}
+<h1>Campagnes</h1>
+{% set risque = campagnes|selectattr("resume.alerte")|list %}
+{% if risque %}<div class="bandeau alerte"><strong>{{ risque|length }} campagne(s) à risque :</strong> la projection de fin de campagne est en dessous du vendu au-delà du seuil sur au moins une cible.</div>{% endif %}
+<div class="carte"><table>
+<tr><th>Campagne</th><th>Annonceur</th><th>Dernier bilan</th><th>Projection vs vendu (cible la plus faible)</th><th>Statut</th></tr>
+{% for c in campagnes %}{% set cs = c.resume.cibles or [] %}{% set pire = cs|sort(attribute="ecart_projection")|first %}
+<tr><td><a href="/campagnes/{{ c.id }}">{{ c.nom }}</a></td><td>{{ c.annonceur }}</td>
+<td>{{ c.date_bilan|date }}</td>
+<td class="num">{% if pire %}<span class="{{ 'neg' if pire.alerte else '' }}">{{ pire.ecart_projection|pct }}</span> <span class="meta">({{ pire.cible }})</span>{% else %}—{% endif %}</td>
+<td>{% if not c.resume %}<span class="badge neutre">À compléter</span>{% elif c.resume.alerte %}<span class="badge alerte">À risque</span>{% else %}<span class="badge ok">Dans l'objectif</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="meta">Aucune campagne pour l'instant.</td></tr>{% endfor %}
+</table></div>
+<h2>Nouvelle campagne</h2>
+<form class="carte ligne" method="post" action="/campagnes" enctype="multipart/form-data">
+<div><label>Nom de la campagne</label><input name="nom" required placeholder="APRIL MOTO 2026"></div>
+<div><label>Annonceur</label><input name="annonceur" placeholder="APRIL ASSURANCES"></div>
+<div><label>Année</label><input name="annee" type="number" value="2026" style="width:90px" required></div>
+<div><label>Seuil d'alerte (%)</label><input name="seuil" type="number" step="0.5" value="5" style="width:80px"></div>
+<div><label>Proposition commerciale (.xlsx)</label><input name="propale" type="file" accept=".xlsx"></div>
+<button>Créer</button></form>
+{% endblock %}

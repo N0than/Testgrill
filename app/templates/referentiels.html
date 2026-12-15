@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block titre %}Cibles et univers{% endblock %}{% block contenu %}
+<h1>Cibles et univers</h1>
+<form method="post" action="/referentiels">
+<h2>Univers Médiamétrie (milliers d'individus)</h2>
+<div class="carte"><p class="meta">Sert au calcul des contacts : contacts = GRP × univers ÷ 100. À mettre à jour chaque année.</p>
+<table style="max-width:560px"><tr><th>Cible du bilan</th><th>Univers (milliers)</th></tr>
+{% for c in cibles_bilan %}<tr><td>{{ c }}</td><td><input name="univers::{{ c }}" value="{{ univers.get(c, '') }}" style="width:120px"></td></tr>{% endfor %}
+<tr><td><input name="nouvelle_cible" placeholder="Autre cible"></td><td><input name="nouvel_univers" style="width:120px"></td></tr></table></div>
+<h2>Correspondance des cibles</h2>
+<div class="carte"><table style="max-width:700px"><tr><th>Cible de la proposition</th><th>Cible du bilan</th><th>Supprimer</th></tr>
+{% for p, b in correspondance|dictsort %}<tr><td>{{ p }}</td><td>{{ b }}</td><td><input type="checkbox" name="suppr::{{ p }}"></td></tr>
+{% else %}<tr><td colspan="3" class="meta">Les correspondances se créent à l'import du premier bilan d'une campagne.</td></tr>{% endfor %}</table></div>
+<button>Enregistrer</button></form>
+{% endblock %}

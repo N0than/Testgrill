@@ -1,0 +1,68 @@
+import os, re, tempfile
+import pytest
+
+FIX = os.path.join(os.path.dirname(__file__), "fixtures")
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    d = tempfile.mkdtemp()
+    monkeypatch.setenv("BILAN_DB", os.path.join(d, "t.db"))
+    import importlib, app.db, app.main
+    importlib.reload(app.db); importlib.reload(app.main)
+    from fastapi.testclient import TestClient
+    with TestClient(app.main.app) as c:
+        yield c
+
+
+def _f(nom):
+    return open(os.path.join(FIX, nom), "rb")
+
+
+def test_parcours_complet(client):
+    r = client.post("/campagnes", data={"nom": "APRIL MOTO 2026", "annonceur": "APRIL", "annee": 2026, "seuil": 5},
+                    files={"propale": ("propale.xlsx", _f("propale_april_moto.xlsx"))})
+    assert r.status_code == 200 and "Importez un bilan" in r.text
+    r = client.post("/campagnes/1/bilans", files={"fichier": ("bilan.xlsx", _f("bilan_april_moto.xlsx"))})
+    assert "Correspondance des cibles" in r.text
+    # suggestions automatiques : Hommes 25-49 -> Hommes 25-49c ; FRDA <50 à choisir
+    assert re.search(r'<option selected>Hommes 25-49c</option>', r.text)
+    r = client.post("/campagnes/1/correspondance", data={
+        "cible::Hommes 25-49": "Hommes 25-49c", "cible::Hommes 35-59": "Hommes 35-59",
+        "cible::Ensemble 25-49": "Ensemble 25-49", "cible::FRDA <50": "Femmes RDA 15-49"})
+    assert "Synthèse" in r.text and "Diagnostic des écarts" in r.text and "SPORT 6" in r.text
+    client.post("/referentiels", data={"univers::Hommes 35-59": "8500"})
+    r = client.get("/campagnes/1")
+    assert "22 7" in r.text or "21 3" in r.text  # contacts calculés (milliers)
+    client.post("/bilans/1/commentaire", data={"texte": "Campagne au-dessus des objectifs."})
+    r = client.get("/bilans/1/pdf")
+    assert r.status_code == 200 and r.content[:4] == b"%PDF"
+    r = client.get("/")
+    assert "APRIL MOTO 2026" in r.text and "Dans l'objectif" in r.text
+
+
+def test_fichier_invalide(client):
+    client.post("/campagnes", data={"nom": "X", "annee": 2026})
+    r = client.post("/campagnes/1/bilans", files={"fichier": ("p.xlsx", _f("propale_april_moto.xlsx"))})
+    assert r.status_code == 400 and "Global" in r.text
+
+
+def test_colonne_decalee(tmp_path):
+    """Un décalage d'une colonne dans le bilan ne change pas la lecture."""
+    import openpyxl
+    from app.parsers import parse_bilan
+    src = openpyxl.load_workbook(os.path.join(FIX, "bilan_april_moto.xlsx"), data_only=True)
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    for ws in src.worksheets:
+        out = wb.create_sheet(ws.title)
+        for row in ws.iter_rows():
+            for c in row:
+                if c.value is not None:  # à partir de la colonne L, tout est décalé d'une colonne
+                    out.cell(c.row, c.column + (1 if ws.title == "Global" and c.column >= 12 else 0), c.value)
+    p = tmp_path / "decale.xlsx"; wb.save(p)
+    a, b = parse_bilan(os.path.join(FIX, "bilan_april_moto.xlsx")), parse_bilan(p)
+    for cible in a["cibles"]:
+        assert a["global"]["cibles"][cible] == pytest.approx(b["global"]["cibles"][cible])
+    for wa, wb_ in zip(a["semaines"], b["semaines"], strict=True):
+        for cible in a["cibles"]:
+            assert wa["cibles"][cible] == pytest.approx(wb_["cibles"][cible])

@@ -1,0 +1,41 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+@page{size:A4 landscape;margin:14mm 14mm 16mm;@bottom-left{content:"{{ REGIE }} · Bilan {{ camp.nom }} au {{ bilan.date_insertions|date }}";font:8pt Helvetica;color:#7A8590}
+@bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt Helvetica;color:#7A8590}}
+body{font-family:Helvetica,Arial,sans-serif;color:#1E2A35;font-size:9.5pt}
+.entete{display:flex;align-items:center;border-bottom:3px solid #1F4E79;padding-bottom:8px;margin-bottom:12px}
+.entete img{max-height:38px;max-width:160px}.entete .t{flex:1;padding:0 12px}.entete h1{margin:0;font-size:18pt;color:#1F4E79}
+.meta{color:#5A6672;font-size:8.5pt}h2{color:#1F4E79;font-size:13pt;margin:0 0 6px}
+table{border-collapse:collapse;width:100%}th,td{padding:4px 6px;border-bottom:1px solid #DDE2E8;text-align:right}
+th:first-child,td:first-child{text-align:left}th{background:#F3F5F8;font-size:8pt;color:#5A6672}
+.neg{color:#C0392B;font-weight:bold}.pos{color:#2E7D32;font-weight:bold}
+.kpis{display:flex;gap:8px;margin:6px 0 8px}.kpi{flex:1;background:#F3F5F8;border-radius:4px;padding:6px 8px}
+.kpi .l{font-size:7.5pt;color:#5A6672}.kpi .v{font-size:14pt;font-weight:bold}.kpi .s{font-size:8pt}
+.comment{background:#EAF2FA;border-left:4px solid #1F4E79;padding:8px 10px;margin:10px 0;white-space:pre-wrap}
+.page{page-break-before:always}.sources{font-size:7.5pt;color:#7A8590;margin-top:10px}
+</style></head><body>
+<div class="entete">{% if logo_regie %}<img src="{{ logo_regie }}">{% else %}<strong>{{ REGIE }}</strong>{% endif %}
+<div class="t"><h1>Bilan de parrainage · {{ camp.nom }}</h1><div class="meta">{{ camp.annonceur }} · {{ analyse.periode }} · bilan arrêté au {{ bilan.date_insertions|date }}</div></div>
+{% if logo_annonceur %}<img src="{{ logo_annonceur }}">{% endif %}</div>
+
+<h2>Synthèse des performances</h2>
+<table><tr><th>Cible</th><th>GRP vendus (total)</th><th>GRP vendus à date</th><th>GRP réalisés</th><th>Écart à date</th><th>Projection fin de campagne</th><th>Écart projeté</th><th>Couverture 1+</th><th>Répétition</th><th>Contacts (milliers)</th></tr>
+{% for c in analyse.cibles %}<tr><td>{{ c.cible }}</td><td>{{ c.vendu_total|nb }}</td><td>{{ c.vendu_a_date|nb }}</td><td><strong>{{ c.realise|nb }}</strong></td>
+<td class="{{ 'neg' if c.ecart_a_date < 0 else 'pos' }}">{{ c.ecart_a_date|pct }}</td><td>{{ c.projection|nb }}</td>
+<td class="{{ 'neg' if c.ecart_projection < 0 else 'pos' }}">{{ c.ecart_projection|pct }}</td><td>{{ c.couv|nb }} %{% if c.objectif_couv %} <span class="meta">(obj. {{ c.objectif_couv|nb }} %)</span>{% endif %}</td>
+<td>{{ c.rep|nb }}</td><td>{{ c.contacts_realises|nb(0) }}</td></tr>{% endfor %}</table>
+{% if bilan.commentaire %}<div class="comment">{{ bilan.commentaire }}</div>{% endif %}
+<p class="meta">Projection : GRP réalisés + GRP vendus restants × taux de livraison observé sur les dernières semaines consolidées. Estimation indicative.
+{% if analyse.cibles|selectattr("lignes")|list %}Audiences consolidées jusqu'au {{ analyse.date_consolidation|date }} : les semaines suivantes sont provisoires.{% endif %}</p>
+
+{% for c in analyse.cibles %}<div class="page">
+<h2>{{ c.cible }}</h2>
+<div class="kpis">
+<div class="kpi"><div class="l">GRP réalisés / vendus à date</div><div class="v">{{ c.realise|nb }} / {{ c.vendu_a_date|nb }}</div><div class="s {{ 'neg' if c.ecart_a_date < 0 else 'pos' }}">{{ c.ecart_a_date|pct }}</div></div>
+<div class="kpi"><div class="l">Projection fin de campagne</div><div class="v">{{ c.projection|nb }}</div><div class="s">{{ c.ecart_projection|pct }} vs {{ c.vendu_total|nb }} vendus</div></div>
+<div class="kpi"><div class="l">Couverture 1+ / répétition</div><div class="v">{{ c.couv|nb }} % · {{ c.rep|nb }}</div><div class="s">≈ {{ c.couv_projection|nb }} % en fin de campagne</div></div>
+<div class="kpi"><div class="l">Contacts (milliers)</div><div class="v">{{ c.contacts_realises|nb(0) }}</div><div class="s">{% if c.univers %}vendus : {{ c.contacts_vendus|nb(0) }}{% endif %}</div></div></div>
+<div style="display:flex;gap:10px"><div style="flex:1">{{ charts.courbe_cumul(c, 560, 230)|svg }}</div><div style="flex:1">{{ charts.barres_semaine(c, 560, 230)|svg }}</div></div>
+<p class="meta">À gauche : GRP cumulés (gris : vendu, bleu : réalisé, orange : projection). À droite : GRP par semaine (gris : vendu, bleu : réalisé, hachuré : provisoire).</p>
+</div>{% endfor %}
+<p class="sources">{{ bilan.donnees.sources or "" }}</p>
+</body></html>

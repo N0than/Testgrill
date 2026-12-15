@@ -1,0 +1,360 @@
+"""Application web : tableau de bord des bilans de parrainage TV."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+import unicodedata
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
+
+from . import charts, db
+from .analysis import analyser
+from .parsers import ImportErreur, parse_bilan, parse_propale
+
+ICI = os.path.dirname(__file__)
+LOGOS = os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "logos")
+REGIE = os.environ.get("REGIE_NOM", "Régie publicitaire")
+AUTH_OBLIGATOIRE = os.environ.get("AUTH_OBLIGATOIRE", "0") == "1"
+
+app = FastAPI(title="Bilans parrainage TV")
+app.mount("/static", StaticFiles(directory=os.path.join(ICI, "static")), name="static")
+tpl = Jinja2Templates(directory=os.path.join(ICI, "templates"))
+
+
+def _nb(v, d=1):
+    if v is None:
+        return "—"
+    return f"{v:,.{d}f}".replace(",", " ").replace(".", ",")
+
+
+def _pct(v, signe=True):
+    if v is None:
+        return "—"
+    return (f"{v:+.1%}" if signe else f"{v:.1%}").replace(".", ",")
+
+
+def _date(v):
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", str(v or ""))
+    return f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else (v or "—")
+
+
+tpl.env.filters.update(nb=_nb, pct=_pct, date=_date, svg=lambda s: Markup(s))
+tpl.env.globals.update(REGIE=REGIE, charts=charts)
+
+
+@app.on_event("startup")
+def _startup():
+    db.init()
+    os.makedirs(LOGOS, exist_ok=True)
+
+
+def utilisateur(request: Request) -> str:
+    """Azure App Service (authentification Microsoft intégrée) transmet l'utilisateur dans cet en-tête."""
+    u = request.headers.get("X-MS-CLIENT-PRINCIPAL-NAME")
+    if not u and AUTH_OBLIGATOIRE:
+        raise HTTPException(401, "Connexion requise")
+    return u or os.environ.get("UTILISATEUR_DEV", "utilisateur local")
+
+
+def _simple(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def suggerer(cible_propale: str, cibles_bilan: list[str]) -> str | None:
+    a = _simple(cible_propale)
+    for c in cibles_bilan:
+        if _simple(c) == a:
+            return c
+    for c in cibles_bilan:
+        if _simple(c).startswith(a) or a.startswith(_simple(c)):
+            return c
+    return None
+
+
+async def _lire_fichier(f: UploadFile, parseur):
+    if not f.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise ImportErreur("Format attendu : fichier Excel .xlsx.")
+    with tempfile.NamedTemporaryFile(suffix=".xlsx") as t:
+        t.write(await f.read())
+        t.flush()
+        try:
+            return parseur(t.name)
+        except ImportErreur:
+            raise
+        except Exception as e:  # fichier illisible
+            raise ImportErreur(f"Fichier illisible : {e}") from e
+
+
+def _cibles_manquantes(camp: dict, bilan_donnees: dict) -> list[str]:
+    corr = db.correspondance()
+    cibles_p = sorted({l["cible"] for l in camp["propale"]["donnees"]["lignes"]})
+    return [c for c in cibles_p if corr.get(c) not in bilan_donnees["cibles"]]
+
+
+def _analyse(camp: dict, bilan_donnees: dict) -> dict:
+    corr = db.correspondance()
+    cibles_p = {l["cible"] for l in camp["propale"]["donnees"]["lignes"]}
+    corr = {p: b for p, b in corr.items() if p in cibles_p}
+    return analyser(camp["propale"]["donnees"], bilan_donnees, corr, db.univers(),
+                    camp["annee"], camp["seuil"], camp["objectifs"])
+
+
+def _resume(a: dict) -> dict:
+    return {"alerte": a["alerte"], "derniere_semaine": a["derniere_semaine"], "cibles": [
+        {k: c[k] for k in ("cible", "vendu_total", "realise", "projection", "ecart_projection",
+                           "ecart_a_date", "alerte")} for c in a["cibles"]]}
+
+
+def recalculer(cid: int):
+    """Met à jour les résumés stockés (accueil, historique) après un changement de paramètres."""
+    camp = db.campagne(cid)
+    if not camp or not camp["propale"]:
+        return
+    with db.connexion() as c:
+        for b in camp["bilans"]:
+            don = db.bilan(b["id"])["donnees"]
+            res = _resume(_analyse(camp, don)) if not _cibles_manquantes(camp, don) else {}
+            c.execute("UPDATE bilans SET resume=? WHERE id=?", (json.dumps(res), b["id"]))
+
+
+def recalculer_tout():
+    with db.connexion() as c:
+        ids = [r["id"] for r in c.execute("SELECT id FROM campagnes")]
+    for i in ids:
+        recalculer(i)
+
+
+# ------------------------------------------------------------------ pages
+
+@app.get("/", response_class=HTMLResponse)
+def accueil(request: Request):
+    utilisateur(request)
+    with db.connexion() as c:
+        camps = [dict(r) for r in c.execute("SELECT * FROM campagnes ORDER BY id DESC")]
+        for cp in camps:
+            b = c.execute("SELECT resume, date_insertions FROM bilans WHERE campagne_id=? "
+                          "ORDER BY date_insertions DESC, id DESC LIMIT 1", (cp["id"],)).fetchone()
+            cp["resume"] = json.loads(b["resume"] or "{}") if b else {}
+            cp["date_bilan"] = b["date_insertions"] if b else None
+    camps.sort(key=lambda x: (not x["resume"].get("alerte"), -x["id"]))
+    return tpl.TemplateResponse(request, "accueil.html", {"campagnes": camps})
+
+
+@app.post("/campagnes")
+async def creer_campagne(request: Request, nom: str = Form(...), annonceur: str = Form(""),
+                         annee: int = Form(...), seuil: float = Form(5.0),
+                         propale: UploadFile | None = File(None)):
+    u = utilisateur(request)
+    donnees = None
+    if propale and propale.filename:
+        try:
+            donnees = await _lire_fichier(propale, parse_propale)
+        except ImportErreur as e:
+            return _erreur(request, str(e))
+    with db.connexion() as c:
+        cur = c.execute("INSERT INTO campagnes (nom, annonceur, annee, seuil, cree_par, cree_le) VALUES (?,?,?,?,?,?)",
+                        (nom.strip(), annonceur.strip(), annee, seuil / 100, u, db.maintenant()))
+        cid = cur.lastrowid
+        if donnees:
+            c.execute("INSERT INTO propales VALUES (?,?,?,?,?)",
+                      (cid, propale.filename, json.dumps(donnees), u, db.maintenant()))
+    return RedirectResponse(f"/campagnes/{cid}", 303)
+
+
+def _erreur(request, msg, retour="/"):
+    return tpl.TemplateResponse(request, "erreur.html", {"message": msg, "retour": retour}, status_code=400)
+
+
+@app.get("/campagnes/{cid}", response_class=HTMLResponse)
+def voir_campagne(request: Request, cid: int, bilan: int | None = None):
+    utilisateur(request)
+    camp = db.campagne(cid)
+    if not camp:
+        raise HTTPException(404)
+    ctx = {"camp": camp, "analyse": None, "bilan_courant": None, "a_rapprocher": []}
+    if camp["propale"] and camp["bilans"]:
+        bid = bilan or camp["bilans"][-1]["id"]
+        b = db.bilan(bid)
+        if not b or b["campagne_id"] != cid:
+            raise HTTPException(404)
+        ctx["bilan_courant"] = b
+        manque = _cibles_manquantes(camp, b["donnees"])
+        if manque:
+            corr = db.correspondance()
+            ctx["a_rapprocher"] = [{"propale": m, "suggestion": corr.get(m) or suggerer(m, b["donnees"]["cibles"])}
+                                   for m in manque]
+            ctx["cibles_bilan"] = b["donnees"]["cibles"]
+        else:
+            ctx["analyse"] = _analyse(camp, b["donnees"])
+    return tpl.TemplateResponse(request, "campagne.html", ctx)
+
+
+@app.post("/campagnes/{cid}/propale")
+async def importer_propale(request: Request, cid: int, fichier: UploadFile = File(...)):
+    u = utilisateur(request)
+    try:
+        donnees = await _lire_fichier(fichier, parse_propale)
+    except ImportErreur as e:
+        return _erreur(request, str(e), f"/campagnes/{cid}")
+    with db.connexion() as c:
+        c.execute("INSERT OR REPLACE INTO propales VALUES (?,?,?,?,?)",
+                  (cid, fichier.filename, json.dumps(donnees), u, db.maintenant()))
+    recalculer(cid)
+    return RedirectResponse(f"/campagnes/{cid}", 303)
+
+
+@app.post("/campagnes/{cid}/bilans")
+async def importer_bilan(request: Request, cid: int, fichier: UploadFile = File(...)):
+    u = utilisateur(request)
+    if not db.campagne(cid):
+        raise HTTPException(404)
+    try:
+        donnees = await _lire_fichier(fichier, parse_bilan)
+    except ImportErreur as e:
+        return _erreur(request, str(e), f"/campagnes/{cid}")
+    with db.connexion() as c:
+        cur = c.execute("INSERT INTO bilans (campagne_id, fichier, donnees, date_insertions, importe_par, importe_le) "
+                        "VALUES (?,?,?,?,?,?)", (cid, fichier.filename, json.dumps(donnees),
+                                                 donnees.get("date_insertions"), u, db.maintenant()))
+        bid = cur.lastrowid
+    recalculer(cid)
+    return RedirectResponse(f"/campagnes/{cid}?bilan={bid}", 303)
+
+
+@app.post("/campagnes/{cid}/correspondance")
+async def enregistrer_correspondance(request: Request, cid: int):
+    utilisateur(request)
+    form = await request.form()
+    with db.connexion() as c:
+        for k, v in form.items():
+            if k.startswith("cible::") and v:
+                c.execute("INSERT OR REPLACE INTO correspondance_cibles VALUES (?,?)", (k[7:], v))
+    recalculer_tout()
+    return RedirectResponse(f"/campagnes/{cid}", 303)
+
+
+@app.post("/campagnes/{cid}/parametres")
+async def parametres(request: Request, cid: int):
+    utilisateur(request)
+    form = await request.form()
+    obj: dict = {}
+    for k, v in form.items():
+        m = re.match(r"obj_(couv|rep)::(.+)", k)
+        if m and str(v).strip():
+            obj.setdefault(m.group(2), {})[m.group(1)] = float(str(v).replace(",", "."))
+    seuil = float(str(form.get("seuil", "5")).replace(",", ".")) / 100
+    with db.connexion() as c:
+        c.execute("UPDATE campagnes SET seuil=?, objectifs=? WHERE id=?", (seuil, json.dumps(obj), cid))
+    logo = form.get("logo")
+    if logo is not None and getattr(logo, "filename", ""):
+        ext = os.path.splitext(logo.filename)[1].lower()
+        if ext in (".png", ".jpg", ".jpeg", ".svg"):
+            nom = f"annonceur-{cid}{ext}"
+            with open(os.path.join(LOGOS, nom), "wb") as f:
+                f.write(await logo.read())
+            with db.connexion() as c:
+                c.execute("UPDATE campagnes SET logo_annonceur=? WHERE id=?", (nom, cid))
+    recalculer(cid)
+    return RedirectResponse(f"/campagnes/{cid}", 303)
+
+
+@app.post("/campagnes/{cid}/supprimer")
+def supprimer_campagne(request: Request, cid: int):
+    utilisateur(request)
+    with db.connexion() as c:
+        c.execute("DELETE FROM campagnes WHERE id=?", (cid,))
+    return RedirectResponse("/", 303)
+
+
+@app.post("/bilans/{bid}/commentaire")
+async def commentaire(request: Request, bid: int, texte: str = Form("")):
+    utilisateur(request)
+    with db.connexion() as c:
+        c.execute("UPDATE bilans SET commentaire=? WHERE id=?", (texte.strip(), bid))
+        cid = c.execute("SELECT campagne_id FROM bilans WHERE id=?", (bid,)).fetchone()[0]
+    return RedirectResponse(f"/campagnes/{cid}?bilan={bid}", 303)
+
+
+@app.post("/bilans/{bid}/supprimer")
+def supprimer_bilan(request: Request, bid: int):
+    utilisateur(request)
+    with db.connexion() as c:
+        r = c.execute("SELECT campagne_id FROM bilans WHERE id=?", (bid,)).fetchone()
+        c.execute("DELETE FROM bilans WHERE id=?", (bid,))
+    return RedirectResponse(f"/campagnes/{r[0]}" if r else "/", 303)
+
+
+@app.get("/bilans/{bid}/pdf")
+def pdf(request: Request, bid: int):
+    utilisateur(request)
+    b = db.bilan(bid)
+    if not b:
+        raise HTTPException(404)
+    camp = db.campagne(b["campagne_id"])
+    if not camp["propale"] or _cibles_manquantes(camp, b["donnees"]):
+        return _erreur(request, "Complétez d'abord la proposition et la correspondance des cibles.",
+                       f"/campagnes/{camp['id']}")
+    a = _analyse(camp, b["donnees"])
+    html = tpl.get_template("pdf.html").render(camp=camp, analyse=a, bilan=b, REGIE=REGIE, charts=charts,
+                                               logo_regie=_logo_regie(), logo_annonceur=_logo_annonceur(camp))
+    from weasyprint import HTML
+    data = HTML(string=html, base_url=ICI).write_pdf()
+    nom = re.sub(r"[^\w-]+", "_", f"Bilan_{camp['nom']}_{b['date_insertions'] or ''}") + ".pdf"
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{nom}"'})
+
+
+def _logo_regie():
+    for ext in ("svg", "png", "jpg"):
+        p = os.path.join(ICI, "static", f"logo-regie.{ext}")
+        if os.path.exists(p):
+            return "file://" + p
+    return None
+
+
+def _logo_annonceur(camp):
+    if camp.get("logo_annonceur"):
+        p = os.path.join(LOGOS, camp["logo_annonceur"])
+        if os.path.exists(p):
+            return "file://" + os.path.abspath(p)
+    return None
+
+
+@app.get("/referentiels", response_class=HTMLResponse)
+def referentiels(request: Request):
+    utilisateur(request)
+    with db.connexion() as c:
+        cibles = set()
+        for r in c.execute("SELECT donnees FROM bilans"):
+            cibles.update(json.loads(r["donnees"])["cibles"])
+    return tpl.TemplateResponse(request, "referentiels.html", {
+        "correspondance": db.correspondance(), "univers": db.univers(),
+        "cibles_bilan": sorted(cibles | set(db.correspondance().values()) | set(db.univers()))})
+
+
+@app.post("/referentiels")
+async def enregistrer_referentiels(request: Request):
+    utilisateur(request)
+    form = await request.form()
+    with db.connexion() as c:
+        for k, v in form.items():
+            if k.startswith("univers::"):
+                cible = k[9:]
+                if str(v).strip():
+                    c.execute("INSERT OR REPLACE INTO univers (cible_bilan, milliers) VALUES (?,?)",
+                              (cible, float(str(v).replace(",", ".").replace(" ", ""))))
+                else:
+                    c.execute("DELETE FROM univers WHERE cible_bilan=?", (cible,))
+            elif k.startswith("suppr::"):
+                c.execute("DELETE FROM correspondance_cibles WHERE cible_propale=?", (k[7:],))
+        if form.get("nouvelle_cible") and form.get("nouvel_univers"):
+            c.execute("INSERT OR REPLACE INTO univers (cible_bilan, milliers) VALUES (?,?)",
+                      (form["nouvelle_cible"].strip(), float(str(form["nouvel_univers"]).replace(",", "."))))
+    recalculer_tout()
+    return RedirectResponse("/referentiels", 303)
