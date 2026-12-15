@@ -13,6 +13,14 @@ from app.main import app as _app  # noqa: E402
 
 
 async def app(scope, receive, send):
+    if scope["type"] == "http" and b"__debug" in scope.get("query_string", b""):
+        import json
+        info = {k: (v.decode() if isinstance(v, bytes) else v) for k, v in scope.items()
+                if k in ("path", "raw_path", "root_path", "query_string", "type")}
+        corps = json.dumps(info).encode()
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"application/json")]})
+        await send({"type": "http.response.body", "body": corps})
+        return
     if scope["type"] in ("http", "websocket"):
         params = parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True)
         chemin = next((v for k, v in params if k == "__chemin"), None)
