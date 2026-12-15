@@ -1,13 +1,12 @@
-"""Point d'entrée Vercel : expose l'application FastAPI.
+"""Point d'entrée Vercel (détection automatique de FastAPI : fichier index.py à la racine).
 
-vercel.json réécrit toutes les adresses vers cette fonction en ajoutant le chemin
-d'origine dans le paramètre « __chemin » ; on le remet en place avant FastAPI.
+Le paramètre « __debug » affiche le chemin reçu, pour le diagnostic.
 """
 import os
 import sys
 from urllib.parse import parse_qsl, urlencode
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app.main import app as _app  # noqa: E402
 
@@ -28,7 +27,10 @@ async def app(scope, receive, send):
             chemin = "/" + chemin.lstrip("/")
             reste = urlencode([(k, v) for k, v in params if k != "__chemin"])
             scope = {**scope, "path": chemin, "raw_path": chemin.encode(), "query_string": reste.encode()}
-        elif scope.get("path", "").startswith("/api/index"):
-            p = scope["path"][len("/api/index"):] or "/"
-            scope = {**scope, "path": p, "raw_path": p.encode()}
+        else:
+            for prefixe in ("/api/index.py", "/api/index", "/index.py"):
+                if scope.get("path", "").startswith(prefixe):
+                    p = scope["path"][len(prefixe):] or "/"
+                    scope = {**scope, "path": p, "raw_path": p.encode()}
+                    break
     await _app(scope, receive, send)
