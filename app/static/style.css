@@ -2,9 +2,10 @@
   --vert:#15803D;--vert-f:#E8F6EC;--rouge:#B91C1C;--rouge-f:#FDECEC;--bleu:#1D4ED8;--bleu-f:#E8EEFD;--violet:#7E22CE;--violet-f:#F3E8FD}
 *{box-sizing:border-box}body{margin:0;font-family:Inter,Helvetica,Arial,sans-serif;color:var(--texte);background:var(--fond);font-size:13.5px}
 a{color:inherit;text-decoration:none}
-.cadre{display:flex;min-height:100vh;max-width:1680px;margin:0 auto;background:#fff}
+html,body{height:100%}body{background:#fff}
+.cadre{display:flex;width:100%;height:100vh;overflow:hidden;background:#fff}
 /* menu */
-.menu{width:232px;flex:none;background:#F7F7F7;border-right:1px solid var(--bord);padding:14px 12px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh}
+.menu{width:232px;flex:none;background:#F7F7F7;border-right:1px solid var(--bord);padding:14px 12px;display:flex;flex-direction:column;gap:2px;height:100vh;overflow-y:auto}
 .marque{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--bord);border-radius:12px;padding:10px;margin-bottom:14px}
 .logo{width:32px;height:32px;border-radius:9px;background:var(--noir);color:#fff;display:grid;place-items:center;font-weight:700}
 .marque strong,.profil strong{display:block;font-size:14px}.marque small,.profil small{display:block;color:var(--pale);font-size:11px}
@@ -15,9 +16,10 @@ a{color:inherit;text-decoration:none}
 .profil{margin-top:auto;display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--bord);border-radius:12px;padding:10px}
 .avatar{width:34px;height:34px;border-radius:50%;background:var(--noir);color:#fff;display:grid;place-items:center;font-weight:600}
 /* page */
-.page{flex:1;min-width:0}.fil{padding:14px 24px;border-bottom:1px solid var(--bord);color:var(--pale);font-size:13px}
+.page{flex:1;min-width:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column}
+.fil{position:sticky;top:0;z-index:5;background:#fff;padding:14px 24px;border-bottom:1px solid var(--bord);color:var(--pale);font-size:13px}
 .fil a{color:var(--pale)}.fil b{color:var(--noir);font-weight:600}.fil span{margin:0 8px}
-main{padding:18px 24px 48px}
+main{flex:1;width:100%;padding:18px 24px 48px}
 .entete{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;flex-wrap:wrap}
 .entete h1{font-size:26px;margin:0;letter-spacing:-.01em}.entete p{margin:4px 0 0;color:var(--doux)}
 .entete .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
