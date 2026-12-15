@@ -286,6 +286,7 @@ async def parametres(request: Request, cid: int):
         ext = os.path.splitext(logo.filename)[1].lower()
         if ext in (".png", ".jpg", ".jpeg", ".svg"):
             nom = f"annonceur-{cid}{ext}"
+            os.makedirs(LOGOS, exist_ok=True)
             with open(os.path.join(LOGOS, nom), "wb") as f:
                 f.write(await logo.read())
             with db.connexion() as c:
@@ -333,8 +334,14 @@ def pdf(request: Request, bid: int):
     a = _analyse(camp, b["donnees"])
     html = tpl.get_template("pdf.html").render(camp=camp, analyse=a, bilan=b, REGIE=REGIE, charts=charts,
                                                logo_regie=_logo_regie(), logo_annonceur=_logo_annonceur(camp))
-    from weasyprint import HTML
-    data = HTML(string=html, base_url=ICI).write_pdf()
+    try:
+        from weasyprint import HTML
+        data = HTML(string=html, base_url=ICI).write_pdf()
+    except (ImportError, OSError):
+        # Hébergement sans les bibliothèques système de WeasyPrint (Vercel) :
+        # on sert la page et le navigateur l'enregistre en PDF.
+        impression = '<script>window.addEventListener("load",()=>window.print())</script></body>'
+        return HTMLResponse(html.replace("</body>", impression))
     nom = re.sub(r"[^\w-]+", "_", f"Bilan_{camp['nom']}_{b['date_insertions'] or ''}") + ".pdf"
     return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{nom}"'})
 

@@ -7,7 +7,10 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
 
-DB_PATH = os.environ.get("BILAN_DB", os.path.join(os.path.dirname(__file__), "..", "data", "bilans.db"))
+# Sur Vercel, seul /tmp est inscriptible (et il n'est pas conservé entre deux exécutions).
+_DEFAUT = "/tmp/bilans.db" if os.environ.get("VERCEL") else os.path.join(os.path.dirname(__file__), "..", "data", "bilans.db")
+DB_PATH = os.environ.get("BILAN_DB", _DEFAUT)
+_pret: set[str] = set()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS campagnes (
@@ -39,6 +42,9 @@ def connexion():
     c = sqlite3.connect(DB_PATH)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys = ON")
+    if DB_PATH not in _pret:  # création du schéma au premier accès (pas d'événement de démarrage en serverless)
+        c.executescript(SCHEMA)
+        _pret.add(DB_PATH)
     try:
         yield c
         c.commit()
