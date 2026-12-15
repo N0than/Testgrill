@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block titre %}{{ camp.nom }}{% endblock %}{% block contenu %}
+{% extends "base.html" %}{% import "_depot.html" as depot %}{% block titre %}{{ camp.nom }}{% endblock %}{% block contenu %}
 <h1>{{ camp.nom }}</h1>
 <div class="meta">{{ camp.annonceur }}{% if analyse %} · {{ analyse.periode }} · dernière semaine {{ analyse.derniere_semaine }}
 · diffusions relevées jusqu'au {{ analyse.date_insertions|date }} · audiences consolidées jusqu'au {{ analyse.date_consolidation|date }}{% endif %}</div>
@@ -8,13 +8,15 @@
     <select name="bilan" onchange="this.form.submit()">{% for b in camp.bilans|reverse %}
       <option value="{{ b.id }}" {% if bilan_courant and b.id == bilan_courant.id %}selected{% endif %}>au {{ b.date_insertions|date }} · {{ b.fichier }}</option>{% endfor %}
     </select></form>{% endif %}
-  <form method="post" action="/campagnes/{{ camp.id }}/bilans" enctype="multipart/form-data" class="inline">
-    <label>Importer un bilan (.xlsx)</label><input type="file" name="fichier" accept=".xlsx" required> <button>Importer</button></form>
-  <form method="post" action="/campagnes/{{ camp.id }}/propale" enctype="multipart/form-data" class="inline">
-    <label>{{ "Remplacer" if camp.propale else "Importer" }} la proposition (.xlsx)</label><input type="file" name="fichier" accept=".xlsx" required> <button class="sec">Importer</button></form>
   {% if analyse %}<a class="bouton" style="margin-left:auto" href="/bilans/{{ bilan_courant.id }}/pdf">Exporter le PDF client</a>{% endif %}
 </div>
 
+<div class="depots compact">
+  <form method="post" action="/campagnes/{{ camp.id }}/propale" enctype="multipart/form-data">
+    {{ depot.zone("fichier", ("Remplacer" if camp.propale else "Déposer") ~ " la proposition commerciale", camp.propale.fichier if camp.propale else "GRP vendus") }}</form>
+  <form method="post" action="/campagnes/{{ camp.id }}/bilans" enctype="multipart/form-data">
+    {{ depot.zone("fichier", "Déposer un nouveau bilan", "Bilan intermédiaire ou final") }}</form>
+</div>
 {% if not camp.propale %}<div class="bandeau info">Importez la proposition commerciale pour commencer.</div>
 {% elif not camp.bilans %}<div class="bandeau info">Proposition importée ({{ camp.propale.fichier }}, émissions : {{ camp.propale.donnees.emissions|join(", ") }}). Importez un bilan pour lancer l'analyse.</div>{% endif %}
 
@@ -112,4 +114,4 @@
   <td><input name="obj_rep::{{ c.cible }}" value="{{ c.objectif_rep or '' }}" style="width:80px"></td></tr>{% endfor %}</table>{% endif %}
   <p><button>Enregistrer</button></p></form>
 <form method="post" action="/campagnes/{{ camp.id }}/supprimer" onsubmit="return confirm('Supprimer la campagne et tous ses bilans ?')"><button class="danger">Supprimer la campagne</button></form>
-{% endblock %}
+{{ depot.script() }}{% endblock %}

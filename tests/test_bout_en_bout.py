@@ -81,3 +81,18 @@ def test_mot_de_passe(monkeypatch):
         assert c.get("/sante").status_code == 200
     monkeypatch.delenv("APP_MOT_DE_PASSE")
     importlib.reload(app.main)
+
+
+def test_import_rapide(client):
+    r = client.post("/import-rapide", files={"propale": ("p.xlsx", _f("propale_april_moto.xlsx")),
+                                             "bilan": ("b.xlsx", _f("bilan_april_moto.xlsx"))})
+    assert r.status_code == 200
+    assert "APRIL MOTO 2026" in r.text and "APRIL ASSURANCES" in r.text
+    assert "Synthèse" in r.text and "Correspondance des cibles" not in r.text  # tout est reconnu
+    assert "Femmes RDA 15-49" in r.text
+    # Un second dépôt pour la même campagne s'ajoute à l'historique
+    client.post("/import-rapide", files={"propale": ("p.xlsx", _f("propale_april_moto.xlsx")),
+                                         "bilan": ("b.xlsx", _f("bilan_april_moto.xlsx"))})
+    import app.db
+    camp = app.db.campagne(1)
+    assert len(camp["bilans"]) == 2 and app.db.campagne(2) is None

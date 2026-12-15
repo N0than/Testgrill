@@ -1,0 +1,28 @@
+{% macro zone(nom, titre, aide) -%}
+<label class="depot" data-zone>
+  <input type="file" name="{{ nom }}" accept=".xlsx,.xlsm" required>
+  <span class="ico">📄</span><span class="tit">{{ titre }}</span>
+  <span class="aide">{{ aide }}</span><span class="aide">Glissez le fichier Excel ici ou cliquez pour le choisir</span>
+  <span class="nom"></span>
+</label>
+{%- endmacro %}
+{% macro script() -%}
+<script>
+document.querySelectorAll("[data-zone]").forEach(z => {
+  const input = z.querySelector("input"), nom = z.querySelector(".nom"), form = z.closest("form");
+  const maj = () => {
+    const f = input.files[0];
+    nom.textContent = f ? "✓ " + f.name : "";
+    z.classList.toggle("rempli", !!f);
+    // Envoi automatique dès que toutes les zones du formulaire sont remplies
+    if ([...form.querySelectorAll("[data-zone] input")].every(i => i.files.length)) {
+      form.classList.add("envoi-en-cours"); form.submit();
+    }
+  };
+  ["dragenter", "dragover"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.add("survol"); }));
+  ["dragleave", "drop"].forEach(ev => z.addEventListener(ev, e => { e.preventDefault(); z.classList.remove("survol"); }));
+  z.addEventListener("drop", e => { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; maj(); } });
+  input.addEventListener("change", maj);
+});
+</script>
+{%- endmacro %}

@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import unicodedata
+from datetime import datetime
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -15,7 +16,7 @@ from markupsafe import Markup
 
 from . import charts, db
 from .analysis import analyser
-from .parsers import ImportErreur, parse_bilan, parse_propale
+from .parsers import ImportErreur, nom_campagne, parse_bilan, parse_propale
 
 ICI = os.path.dirname(__file__)
 LOGOS = os.path.join(os.path.dirname(os.path.abspath(db.DB_PATH)), "logos")
@@ -96,15 +97,43 @@ def _simple(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s)
 
 
+ABREVIATIONS = {"frda": "femmesrda", "f": "femmes", "h": "hommes", "ens": "ensemble", "ind": "individus"}
+
+
 def suggerer(cible_propale: str, cibles_bilan: list[str]) -> str | None:
     a = _simple(cible_propale)
+    for abr, plein in ABREVIATIONS.items():
+        if a.startswith(abr) and not a.startswith(plein):
+            a = plein + a[len(abr):]
+            break
     for c in cibles_bilan:
         if _simple(c) == a:
             return c
     for c in cibles_bilan:
         if _simple(c).startswith(a) or a.startswith(_simple(c)):
             return c
+    # même famille de cible (lettres du début) et une seule candidate : « femmesrda50 » -> « Femmes RDA 15-49 »
+    racine = re.match(r"[a-z]+", a)
+    if racine:
+        cands = [c for c in cibles_bilan if re.match(r"[a-z]+", _simple(c)) and
+                 re.match(r"[a-z]+", _simple(c)).group(0) == racine.group(0)]
+        if len(cands) == 1:
+            return cands[0]
     return None
+
+
+def rapprocher_automatiquement(cibles_propale, cibles_bilan) -> None:
+    """Enregistre les correspondances évidentes pour les cibles encore inconnues."""
+    corr = db.correspondance()
+    deja = {b for p, b in corr.items() if p in cibles_propale}
+    with db.connexion() as c:
+        for cp in sorted(cibles_propale):
+            if corr.get(cp) in cibles_bilan:
+                continue
+            s = suggerer(cp, [b for b in cibles_bilan if b not in deja])
+            if s:
+                c.execute("INSERT OR REPLACE INTO correspondance_cibles VALUES (?,?)", (cp, s))
+                deja.add(s)
 
 
 async def _lire_fichier(f: UploadFile, parseur):
@@ -199,6 +228,39 @@ async def creer_campagne(request: Request, nom: str = Form(...), annonceur: str 
 
 def _erreur(request, msg, retour="/"):
     return tpl.TemplateResponse(request, "erreur.html", {"message": msg, "retour": retour}, status_code=400)
+
+
+@app.post("/import-rapide")
+async def import_rapide(request: Request, propale: UploadFile = File(...), bilan: UploadFile = File(...)):
+    """Dépôt des deux fichiers : crée (ou complète) la campagne et affiche directement l'analyse."""
+    u = utilisateur(request)
+    try:
+        p = await _lire_fichier(propale, parse_propale)
+    except ImportErreur as e:
+        return _erreur(request, f"Proposition commerciale : {e}")
+    try:
+        b = await _lire_fichier(bilan, parse_bilan)
+    except ImportErreur as e:
+        return _erreur(request, f"Bilan : {e}")
+    nom = nom_campagne(b.get("titre", "")) or os.path.splitext(bilan.filename)[0]
+    sems = [w["iso"] for w in b["semaines"] if w.get("iso")]
+    annee = int(min(sems).split("-S")[0]) if sems else datetime.now().year
+    with db.connexion() as c:
+        r = c.execute("SELECT id FROM campagnes WHERE nom=? AND annee=?", (nom, annee)).fetchone()
+        if r:  # campagne existante : nouveau bilan intermédiaire
+            cid = r["id"]
+        else:
+            cid = c.execute("INSERT INTO campagnes (nom, annonceur, annee, seuil, cree_par, cree_le) VALUES (?,?,?,?,?,?)",
+                            (nom, b.get("annonceur", ""), annee, 0.05, u, db.maintenant())).lastrowid
+        c.execute("INSERT OR REPLACE INTO propales VALUES (?,?,?,?,?)",
+                  (cid, propale.filename, json.dumps(p), u, db.maintenant()))
+        bid = c.execute("INSERT INTO bilans (campagne_id, fichier, donnees, date_insertions, importe_par, importe_le) "
+                        "VALUES (?,?,?,?,?,?)", (cid, bilan.filename, json.dumps(b),
+                                                 b.get("date_insertions"), u, db.maintenant())).lastrowid
+    rapprocher_automatiquement({l["cible"] for l in p["lignes"]}, b["cibles"])
+    recalculer(cid)
+    # Affichage direct (sans redirection) : fonctionne même si l'hébergeur ne garde pas la base entre deux requêtes.
+    return voir_campagne(request, cid, bid)
 
 
 @app.get("/campagnes/{cid}", response_class=HTMLResponse)

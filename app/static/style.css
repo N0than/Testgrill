@@ -23,3 +23,12 @@ button,.bouton{background:var(--bleu);color:#fff;border:0;border-radius:4px;padd
 .meta{color:#5A6672;font-size:13px}details summary{cursor:pointer;font-weight:600;color:var(--bleu);padding:6px 0}
 .interne{border-left:4px solid var(--orange)}.pastille{font-size:11px;color:var(--orange);font-weight:600;text-transform:uppercase}
 a{color:var(--bleu)}tr.prov td{color:#8a96a3;font-style:italic}ul.constats li{margin:4px 0}
+.depots{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px}
+.depot{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;min-height:170px;
+  border:2px dashed #B8C4D0;border-radius:10px;background:#fff;cursor:pointer;padding:18px;transition:.15s}
+.depot:hover,.depot.survol{border-color:var(--bleu);background:#EAF2FA}
+.depot.rempli{border-style:solid;border-color:var(--vert);background:#F1F8F2}
+.depot input{display:none}.depot .ico{font-size:30px;line-height:1}.depot .tit{font-weight:bold;font-size:15px;color:var(--bleu)}
+.depot .aide{font-size:12px;color:#5A6672}.depot .nom{font-size:13px;font-weight:600;color:var(--vert);word-break:break-all}
+.depots.compact .depot{min-height:110px}.envoi{display:flex;gap:12px;align-items:center}
+.chargement{display:none;color:var(--bleu);font-weight:600}form.envoi-en-cours .chargement{display:inline}

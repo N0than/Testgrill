@@ -111,7 +111,31 @@ def parse_bilan(path) -> dict:
     res.update(_parse_mentions([c for w in wb.worksheets for r in _rows(w) for c in r]))
     det = next((w for w in wb.worksheets if "détail" in _norm(w.title) or "detail" in _norm(w.title)), None)
     res["insertions"] = _parse_detail(_rows(det), res["cibles"]) if det else []
+    res["annonceur"] = _parse_annonceur(wb)
     return res
+
+
+def _parse_annonceur(wb) -> str:
+    """Annonceur tiré de l'onglet « Produits sélectionnés », s'il existe."""
+    for ws in wb.worksheets:
+        if "produit" not in _norm(ws.title):
+            continue
+        rows = _rows(ws)
+        for i, r in enumerate(rows):
+            n = [_norm(c) for c in r]
+            if "annonceur" in n:
+                j = n.index("annonceur")
+                for r2 in rows[i + 1:]:
+                    if j < len(r2) and str(r2[j] or "").strip():
+                        return str(r2[j]).strip()
+    return ""
+
+
+def nom_campagne(titre: str) -> str:
+    """« Performances Sponsoring Bilan APRIL MOTO - 2026 Global » -> « APRIL MOTO 2026 »."""
+    t = re.sub(r"(?i)performances?|sponsoring|bilan|global|inter(médiaire)?", " ", titre or "")
+    t = re.sub(r"\s*-\s*", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
 
 
 def _parse_global(rows) -> dict:
