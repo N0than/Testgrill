@@ -90,7 +90,8 @@ def barres_semaine(cible: dict, w: int = 720, h: int = 200) -> str:
 
 # ---------------------------------------------------------------- style monochrome
 
-NOIR, GRIS, GRIS_CLAIR = "#111111", "#C9C9C9", "#EDEDED"
+TEINTES = ["#4F5BD5", "#F08A24", "#9B8AFB", "#2F6BFF", "#E5484D"]
+NOIR, GRIS, GRIS_CLAIR = "#4F5BD5", "#D5D8F8", "#EEF0FE"  # indigo (réalisé), lavande (objectif)
 
 
 def mini_barres(valeurs: list[float], w: int = 64, h: int = 36) -> str:
@@ -122,14 +123,14 @@ def barres_mono(cible: dict, w: int = 820, h: int = 300) -> str:
     y = lambda v: mt + ph * (1 - v / ymax)
     bw = pw / len(L)
     out = [f'<svg viewBox="0 0 {w} {h}" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Helvetica, Arial, sans-serif" font-size="10">',
-           '<defs><pattern id="cases" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#F6F6F6"/></pattern></defs>',
+           '<defs><pattern id="cases" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#F7F8FB"/></pattern></defs>',
            f'<rect x="{ml}" y="{mt}" width="{pw}" height="{ph}" fill="url(#cases)"/>']
     for k in range(6):
         v = pas * k
         out.append(f'<text x="{ml - 8}" y="{y(v) + 3:.1f}" text-anchor="end" fill="#9A9A9A">{v:g}</text>')
     for i, l in enumerate(L):
         x0 = ml + i * bw
-        out.append(f'<rect x="{x0 + bw * .12:.1f}" y="{y(l["vendu"]):.1f}" width="{bw * .76:.1f}" height="{y(0) - y(l["vendu"]):.1f}" fill="{GRIS}" opacity=".55">'
+        out.append(f'<rect x="{x0 + bw * .12:.1f}" y="{y(l["vendu"]):.1f}" width="{bw * .76:.1f}" height="{y(0) - y(l["vendu"]):.1f}" fill="{GRIS}">'
                    f'<title>{escape(l["iso"])} · objectif {l["vendu"]:.2f}</title></rect>')
         if l["passe"]:
             r = l["realise"] or 0
@@ -146,7 +147,7 @@ def anneau(parts: list[tuple[str, float]], centre: str, sous: str, d: int = 150)
     """Graphique en anneau monochrome (du noir au gris clair)."""
     import math
     tot = sum(v for _, v in parts) or 1
-    teintes = ["#111111", "#555555", "#8F8F8F", "#BDBDBD", "#DCDCDC"]
+    teintes = TEINTES
     r, ep, c = d / 2 - 8, 16, d / 2
     out = [f'<svg viewBox="0 0 {d} {d}" width="{d}" height="{d}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Helvetica, Arial, sans-serif">']
     a0 = -math.pi / 2
@@ -156,6 +157,6 @@ def anneau(parts: list[tuple[str, float]], centre: str, sous: str, d: int = 150)
         x0, y0, x1, y1 = c + r * math.cos(a0), c + r * math.sin(a0), c + r * math.cos(a1), c + r * math.sin(a1)
         out.append(f'<path d="M{x0:.2f},{y0:.2f} A{r},{r} 0 {grand} 1 {x1:.2f},{y1:.2f}" fill="none" stroke="{teintes[i % 5]}" stroke-width="{ep}"/>')
         a0 = a1 + 0.03
-    out.append(f'<text x="{c}" y="{c + 2}" text-anchor="middle" font-size="24" font-weight="700" fill="#111">{escape(centre)}</text>'
+    out.append(f'<text x="{c}" y="{c + 2}" text-anchor="middle" font-size="24" font-weight="700" fill="#1A1A1A">{escape(centre)}</text>'
                f'<text x="{c}" y="{c + 18}" text-anchor="middle" font-size="10" fill="#8A8A8A">{escape(sous)}</text></svg>')
     return "".join(out)
