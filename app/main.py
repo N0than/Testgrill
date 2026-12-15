@@ -193,17 +193,24 @@ async def _lire_fichier(f: UploadFile, parseur):
 
 
 def _cibles_manquantes(camp: dict, bilan_donnees: dict) -> list[str]:
-    corr = db.correspondance()
-    cibles_p = sorted({l["cible"] for l in camp["propale"]["donnees"]["lignes"]})
-    return [c for c in cibles_p if corr.get(c) not in bilan_donnees["cibles"]]
+    """Cibles de la proposition qui bloquent l'analyse : aucune.
+
+    Les correspondances évidentes sont enregistrées automatiquement ; une cible vendue absente
+    du bilan (ex. « FRDA <50 » sans « Femmes RDA 15-49 ») est ignorée et signalée dans l'analyse.
+    """
+    cibles_p = {l["cible"] for l in camp["propale"]["donnees"]["lignes"]}
+    rapprocher_automatiquement(cibles_p, bilan_donnees["cibles"])
+    return []
 
 
 def _analyse(camp: dict, bilan_donnees: dict) -> dict:
     corr = db.correspondance()
     cibles_p = {l["cible"] for l in camp["propale"]["donnees"]["lignes"]}
-    corr = {p: b for p, b in corr.items() if p in cibles_p}
-    return analyser(camp["propale"]["donnees"], bilan_donnees, corr, db.univers(),
-                    camp["annee"], camp["seuil"], camp["objectifs"])
+    corr = {p: b for p, b in corr.items() if p in cibles_p and b in bilan_donnees["cibles"]}
+    a = analyser(camp["propale"]["donnees"], bilan_donnees, corr, db.univers(),
+                 camp["annee"], camp["seuil"], camp["objectifs"])
+    a["cibles_ignorees"] = sorted(c for c in cibles_p if c not in corr)
+    return a
 
 
 def _resume(a: dict) -> dict:

@@ -84,6 +84,7 @@
 <td class="{{ 'neg' if c.alerte else 'pos' if c.ecart_projection >= 0 else '' }}">{{ c.ecart_projection|pct }}</td>
 <td>{{ c.couv|nb }} %{% if c.objectif_couv %} <span class="meta">/ {{ c.objectif_couv|nb }}</span>{% endif %}</td><td>{% if c.univers %}{{ c.contacts_realises|nb(0) }}{% else %}<a href="/referentiels">univers ?</a>{% endif %}</td></tr>{% endfor %}
 </table>
+{% if analyse.cibles_ignorees %}<p class="meta">Cibles vendues absentes de ce bilan, ignorées : {{ analyse.cibles_ignorees|join(", ") }}.</p>{% endif %}
 {% if analyse.cibles_non_rapprochees %}<p class="meta">Cibles du bilan sans objectif vendu : {{ analyse.cibles_non_rapprochees|join(", ") }}.</p>{% endif %}
 <p class="meta">Projection = réalisé + GRP vendus restants × taux de livraison des 8 dernières semaines consolidées (diffusions au plan uniquement). Semaines provisoires (pointillés) exclues du taux.</p></div>
 

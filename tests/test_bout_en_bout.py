@@ -24,9 +24,8 @@ def test_parcours_complet(client):
                     files={"propale": ("propale.xlsx", _f("propale_april_moto.xlsx"))})
     assert r.status_code == 200 and "Déposez un bilan" in r.text
     r = client.post("/campagnes/1/bilans", files={"fichier": ("bilan.xlsx", _f("bilan_april_moto.xlsx"))})
-    assert "Correspondance des cibles" in r.text
-    # suggestions automatiques : Hommes 25-49 -> Hommes 25-49c ; FRDA <50 à choisir
-    assert re.search(r'<option selected>Hommes 25-49c</option>', r.text)
+    # Cibles rapprochées automatiquement, y compris « FRDA <50 » -> « Femmes RDA 15-49 »
+    assert "Correspondance des cibles" not in r.text and "ignorées" not in r.text
     r = client.post("/campagnes/1/correspondance", data={
         "cible::Hommes 25-49": "Hommes 25-49c", "cible::Hommes 35-59": "Hommes 35-59",
         "cible::Ensemble 25-49": "Ensemble 25-49", "cible::FRDA <50": "Femmes RDA 15-49"})
@@ -96,3 +95,24 @@ def test_import_rapide(client):
     import app.db
     camp = app.db.campagne(1)
     assert len(camp["bilans"]) == 2 and app.db.campagne(2) is None
+
+
+def test_cible_absente_ignoree(client, tmp_path):
+    """« FRDA <50 » est ignorée sans bloquer quand le bilan ne contient pas de cible Femmes RDA."""
+    import openpyxl
+    src = openpyxl.load_workbook(os.path.join(FIX, "bilan_april_moto.xlsx"), data_only=True)
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    for ws in src.worksheets:
+        out = wb.create_sheet(ws.title)
+        for row in ws.iter_rows():
+            for c in row:
+                # Onglet Global : on supprime le bloc de la 4e cible (colonnes Y à AC)
+                if c.value is not None and not (ws.title == "Global" and c.column >= 25):
+                    out.cell(c.row, c.column, c.value)
+    p = tmp_path / "sans_frda.xlsx"; wb.save(p)
+    r = client.post("/import-rapide", files={"propale": ("p.xlsx", _f("propale_april_moto.xlsx")),
+                                             "bilan": ("b.xlsx", open(p, "rb"))})
+    assert r.status_code == 200
+    assert "Objectif global" in r.text and "Correspondance des cibles" not in r.text
+    assert "ignorées : FRDA &lt;50" in r.text
+    assert "Hommes 35-59" in r.text
