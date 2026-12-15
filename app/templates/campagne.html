@@ -10,6 +10,7 @@
     {% if analyse %}<a class="bouton" href="/bilans/{{ bilan_courant.id }}/pdf">⤓ Télécharger le PDF</a>{% endif %}
   </div>
 </div>
+{% if camp.propale and camp.propale.donnees.avertissements %}<div class="bandeau info"><strong>Proposition à vérifier :</strong> {{ camp.propale.donnees.avertissements|length }} point(s) relevé(s) à la lecture. <a href="#proposition"><u>Voir l'aperçu</u></a></div>{% endif %}
 {% if not camp.propale %}<div class="bandeau info">Déposez la proposition commerciale pour commencer.</div>
 {% elif not camp.bilans %}<div class="bandeau info">Proposition importée ({{ camp.propale.fichier }}, émissions : {{ camp.propale.donnees.emissions|join(", ") }}). Déposez un bilan pour lancer l'analyse.</div>{% endif %}
 {% if a_rapprocher %}
@@ -104,6 +105,18 @@
 </div></div>
 {% endif %}
 
+{% if camp.propale %}{% set pp = camp.propale.donnees %}
+<div class="bloc" id="proposition"><div class="titre"><h2>Proposition comprise</h2>
+  {% if pp.avertissements %}<span class="badge encours">{{ pp.avertissements|length }} point(s) à vérifier</span>{% else %}<span class="badge ok">Lecture sans anomalie</span>{% endif %}
+  <span class="droite meta">{{ camp.propale.fichier }}{% if pp.onglet %} · onglet « {{ pp.onglet }} »{% endif %}{% if pp.format %} · {{ pp.format }}{% endif %}</span></div>
+<div class="corps">
+  <p class="meta" style="margin-top:0">Émissions : {{ pp.emissions|join(", ") }}</p>
+  <table><tr><th>Cible lue dans la proposition</th><th>Semaines avec GRP</th><th>GRP vendus</th></tr>
+  {% for c, r in (pp.resume or {})|dictsort %}<tr class="num"><td>{{ c }}</td><td>{{ r.semaines }}</td><td><b>{{ r.total|nb }}</b></td></tr>{% endfor %}</table>
+  {% if pp.avertissements %}<ul class="constats">{% for a in pp.avertissements %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
+  <p class="meta" style="margin-bottom:0">Si ces chiffres ne correspondent pas à la proposition, déposez une version corrigée ci-dessous.</p>
+</div></div>
+{% endif %}
 <div class="bloc" id="depots"><div class="titre"><h2>Mettre à jour les fichiers</h2></div>
 <div class="depots compact" style="padding:0 0 2px">
   <form method="post" action="/campagnes/{{ camp.id }}/propale" enctype="multipart/form-data">

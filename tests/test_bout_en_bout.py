@@ -116,3 +116,27 @@ def test_cible_absente_ignoree(client, tmp_path):
     assert "Détail par cible" in r.text and "Correspondance des cibles" not in r.text
     assert "ignorées : FRDA &lt;50" in r.text
     assert "Hommes 35-59" in r.text
+
+
+def test_apercu_proposition(client):
+    r = client.post("/import-rapide", files={"propale": ("p.xlsx", _f("propale_april_moto.xlsx")),
+                                             "bilan": ("b.xlsx", _f("bilan_april_moto.xlsx"))})
+    assert "Proposition comprise" in r.text and "Lecture sans anomalie" in r.text
+    assert "une ligne par semaine" in r.text and "198,5" in r.text
+
+
+def test_proposition_sans_nom_emission(client, tmp_path):
+    """Format large sans émission : l'analyse reste juste (pas tout en hors plan)."""
+    import openpyxl
+    from app.parsers import parse_propale
+    ref = parse_propale(os.path.join(FIX, "propale_april_moto.xlsx"))
+    grp = {(l["cible"], l["semaine"]): l["grp"] for l in ref["lignes"]}
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append(["Cible"] + [f"Sem {w}" for w in range(1, 53)])
+    for c in ref["resume"]:
+        ws.append([c] + [grp[(c, w)] for w in range(1, 53)])
+    p = tmp_path / "large.xlsx"; wb.save(p)
+    r = client.post("/import-rapide", files={"propale": ("p.xlsx", open(p, "rb")),
+                                             "bilan": ("b.xlsx", _f("bilan_april_moto.xlsx"))})
+    assert r.status_code == 200 and "Détail par cible" in r.text
+    assert "138,7" in r.text  # même projection Hommes 25-49 qu'avec la proposition d'origine

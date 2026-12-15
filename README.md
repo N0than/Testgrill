@@ -18,6 +18,16 @@ Ouvrir http://localhost:8000. Tests : `pytest -q`.
 3. Renseigner les univers Médiamétrie dans « Cibles et univers » pour obtenir les contacts.
 4. Ajouter un commentaire, puis « Exporter le PDF client ».
 
+## Propositions commerciales acceptées
+
+Le lecteur (`app/propale.py`) parcourt tous les onglets et retient le tableau de GRP le plus complet :
+- une ligne par cible et par semaine, ou une ligne par cible avec une colonne par semaine ;
+- en-têtes variés : « Cible », « Cible d'achat », « Target », « Semaine », « Sem. », « S », « Date »… ;
+- semaines en numéros (12, S12, Sem. 12, 2026-S12) ou en dates ;
+- nombres saisis comme du texte (« 1,32 »), titres, lignes de total et cibles non répétées (cellules fusionnées).
+
+La page campagne affiche un aperçu « Proposition comprise » : onglet et format lus, GRP par cible, points à vérifier (semaines sans GRP au milieu du plan, valeurs négatives ou non numériques, cible au total anormal). Si la proposition ne nomme pas l'émission, le plan est déduit des programmes diffusés régulièrement dans le bilan.
+
 ## Règles de calcul
 
 - **Semaines** : semaines ISO. Celles de la proposition prennent l'année de la campagne, ou l'année suivante si leur numéro est inférieur à celui de la première semaine du bilan.

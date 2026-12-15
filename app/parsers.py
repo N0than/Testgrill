@@ -48,41 +48,6 @@ def parse_periode(txt: Any) -> tuple[date, date] | None:
     return _parse_d(m.group(1)), _parse_d(m.group(2))
 
 
-# ---------------------------------------------------------------- proposition
-
-def parse_propale(path) -> dict:
-    """Retourne {"titre", "emissions": [...], "lignes": [{cible, semaine, emission, grp}]}."""
-    wb = openpyxl.load_workbook(path, data_only=True)
-    for ws in wb.worksheets:
-        rows = _rows(ws)
-        for i, r in enumerate(rows):
-            n = [_norm(c) for c in r]
-            if "cibles" in n and "semaines" in n:
-                return _parse_propale_feuille(rows, i, n)
-    raise ImportErreur("Proposition : en-têtes « Cibles » et « Semaines » introuvables.")
-
-
-def _parse_propale_feuille(rows, i_head, n) -> dict:
-    c_cible, c_sem = n.index("cibles"), n.index("semaines")
-    head = rows[i_head]
-    emissions = {j: str(v).strip() for j, v in enumerate(head)
-                 if j not in (c_cible, c_sem) and str(v or "").strip()}
-    if not emissions:
-        raise ImportErreur("Proposition : aucune colonne d'émission après « Semaines ».")
-    titre = next((str(c) for r in rows[:i_head] for c in r if str(c or "").strip()), "")
-    lignes = []
-    for r in rows[i_head + 1:]:
-        cible = str(r[c_cible] or "").strip()
-        if not cible or r[c_sem] in (None, ""):
-            continue
-        sem = int(_num(r[c_sem]))
-        for j, em in emissions.items():
-            lignes.append({"cible": cible, "semaine": sem, "emission": em, "grp": _num(r[j])})
-    if not lignes:
-        raise ImportErreur("Proposition : aucune ligne de GRP vendus.")
-    return {"titre": titre, "emissions": list(emissions.values()), "lignes": lignes}
-
-
 # ---------------------------------------------------------------- bilan
 
 SECTIONS = {
@@ -246,3 +211,7 @@ def _parse_detail(rows, cibles) -> list[dict]:
             "grp": {c: _num(r[j]) if j is not None else 0.0 for c, j in grp_cols.items()},
         })
     return out
+
+
+# Lecture tolérante des propositions commerciales (module séparé)
+from .propale import parse_propale  # noqa: E402,F401

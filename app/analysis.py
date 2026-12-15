@@ -30,7 +30,7 @@ def vendu_par_semaine(propale: dict, cible_propale: str, annee: int, sem_debut: 
     for l in propale["lignes"]:
         if l["cible"] != cible_propale:
             continue
-        y = annee + 1 if l["semaine"] < sem_debut else annee
+        y = l.get("annee") or (annee + 1 if l["semaine"] < sem_debut else annee)
         k = iso_key(y, l["semaine"])
         d = out.setdefault(k, {"total": 0.0})
         d[l["emission"]] = d.get(l["emission"], 0.0) + l["grp"]
@@ -79,6 +79,16 @@ def analyser(propale: dict, bilan: dict, correspondance: dict, univers: dict,
     conso = date.fromisoformat(bilan["date_consolidation"]) if bilan.get("date_consolidation") else None
     emissions = propale["emissions"]
     progs_plan = {emission_programme(e) for e in emissions}
+    # Si aucune émission de la proposition ne correspond à un programme du bilan (proposition sans nom
+    # d'émission, ou libellé différent), le plan est déduit des diffusions régulières.
+    noms = {p for p, _ in progs_plan}
+    semaines_prog: dict = {}
+    for i in bilan.get("insertions", []):
+        semaines_prog.setdefault((i["programme"], i["chaine"]), set()).add(i["iso"])
+    if semaines_prog and not any(p in noms for p, _ in semaines_prog):
+        # Programmes diffusés régulièrement = plan ; apparitions ponctuelles = hors plan
+        maxi = max(len(v) for v in semaines_prog.values())
+        progs_plan = {k for k, v in semaines_prog.items() if len(v) >= 0.25 * maxi}
 
     resultats = []
     ordre = sorted(correspondance.items(),
