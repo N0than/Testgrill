@@ -23,6 +23,33 @@ REGIE = os.environ.get("REGIE_NOM", "Régie publicitaire")
 AUTH_OBLIGATOIRE = os.environ.get("AUTH_OBLIGATOIRE", "0") == "1"
 
 app = FastAPI(title="Bilans parrainage TV")
+
+MOT_DE_PASSE = os.environ.get("APP_MOT_DE_PASSE")
+UTILISATEUR_APP = os.environ.get("APP_UTILISATEUR", "regie")
+
+
+@app.middleware("http")
+async def _protection(request: Request, call_next):
+    """Mot de passe commun (authentification HTTP) quand APP_MOT_DE_PASSE est défini,
+    sauf derrière l'authentification Microsoft d'Azure."""
+    if MOT_DE_PASSE and request.url.path != "/sante" and not request.headers.get("X-MS-CLIENT-PRINCIPAL-NAME"):
+        import base64, secrets
+        ok = False
+        h = request.headers.get("Authorization", "")
+        if h.startswith("Basic "):
+            try:
+                u, _, p = base64.b64decode(h[6:]).decode().partition(":")
+                ok = secrets.compare_digest(u, UTILISATEUR_APP) and secrets.compare_digest(p, MOT_DE_PASSE)
+            except Exception:
+                ok = False
+        if not ok:
+            return Response("Connexion requise", 401, {"WWW-Authenticate": 'Basic realm="Bilans parrainage"'})
+    return await call_next(request)
+
+
+@app.get("/sante")
+def sante():
+    return {"ok": True}
 app.mount("/static", StaticFiles(directory=os.path.join(ICI, "static")), name="static")
 tpl = Jinja2Templates(directory=os.path.join(ICI, "templates"))
 
@@ -57,6 +84,8 @@ def _startup():
 def utilisateur(request: Request) -> str:
     """Azure App Service (authentification Microsoft intégrée) transmet l'utilisateur dans cet en-tête."""
     u = request.headers.get("X-MS-CLIENT-PRINCIPAL-NAME")
+    if not u and MOT_DE_PASSE:
+        u = UTILISATEUR_APP
     if not u and AUTH_OBLIGATOIRE:
         raise HTTPException(401, "Connexion requise")
     return u or os.environ.get("UTILISATEUR_DEV", "utilisateur local")

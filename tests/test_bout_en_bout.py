@@ -66,3 +66,18 @@ def test_colonne_decalee(tmp_path):
     for wa, wb_ in zip(a["semaines"], b["semaines"], strict=True):
         for cible in a["cibles"]:
             assert wa["cibles"][cible] == pytest.approx(wb_["cibles"][cible])
+
+
+def test_mot_de_passe(monkeypatch):
+    monkeypatch.setenv("APP_MOT_DE_PASSE", "secret")
+    monkeypatch.setenv("BILAN_DB", os.path.join(tempfile.mkdtemp(), "t.db"))
+    import importlib, app.db, app.main
+    importlib.reload(app.db); importlib.reload(app.main)
+    from fastapi.testclient import TestClient
+    with TestClient(app.main.app) as c:
+        assert c.get("/").status_code == 401
+        assert c.get("/", auth=("regie", "faux")).status_code == 401
+        assert c.get("/", auth=("regie", "secret")).status_code == 200
+        assert c.get("/sante").status_code == 200
+    monkeypatch.delenv("APP_MOT_DE_PASSE")
+    importlib.reload(app.main)

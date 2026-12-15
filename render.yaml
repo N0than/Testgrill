@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: bilans-parrainage
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    healthCheckPath: /sante
+    envVars:
+      - key: REGIE_NOM
+        value: Régie publicitaire
+      - key: APP_UTILISATEUR
+        value: regie
+      - key: APP_MOT_DE_PASSE
+        generateValue: true
+    disk:
+      name: donnees
+      mountPath: /data
+      sizeGB: 1

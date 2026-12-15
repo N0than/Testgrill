@@ -31,6 +31,14 @@ Ouvrir http://localhost:8000. Tests : `pytest -q`.
 - **Contacts** : GRP × univers ÷ 100, en milliers.
 - **Import du bilan** : les colonnes sont repérées par leur en-tête. Un décalage de colonne est donc absorbé, et l'import est bloqué avec un message clair si un en-tête manque.
 
+## Mise en ligne rapide (Render)
+
+1. Sur https://render.com, choisir « New » puis « Blueprint » et sélectionner ce dépôt GitHub. Le fichier `render.yaml` configure tout : conteneur Docker, disque persistant pour la base, mot de passe généré.
+2. Le mot de passe se trouve dans « Environment », variable `APP_MOT_DE_PASSE`. L'identifiant est `regie`.
+3. Chaque push sur `main` redéploie automatiquement l'application.
+
+Toute autre plateforme qui accepte un `Dockerfile` convient aussi. Monter un volume sur `/data` pour conserver la base.
+
 ## Déploiement (Azure App Service, France Centre)
 
 - Python 3.12, commande de démarrage : `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
